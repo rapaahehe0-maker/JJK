@@ -52,6 +52,7 @@ const storyTitle = document.querySelector('#story-title');
 const storyBody = document.querySelector('#story-body');
 const storyList = document.querySelector('#story-list');
 const photoUploadForm = document.querySelector('#photo-upload-form');
+const photoPicker = document.querySelector('.photo-picker');
 const photoInput = document.querySelector('#private-photo-file');
 const privatePhoto = document.querySelector('#private-photo');
 const privatePhotoImage = document.querySelector('#private-photo-image');
@@ -258,7 +259,7 @@ async function preparePhoto(file) {
   }
 }
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoPicker && photoInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -301,10 +302,20 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     }
   });
 
+  photoPicker.addEventListener('click', (event) => {
+    if (event.target === photoInput) return;
+    event.preventDefault();
+    setArchiveStatus('Membuka pemilih foto perangkat…');
+    photoInput.click();
+  });
+
   photoInput.addEventListener('change', () => {
     clearPhotoPreview();
     const file = photoInput.files?.[0];
-    if (!file) return;
+    if (!file) {
+      setArchiveStatus('Belum ada foto yang dipilih.', 'info');
+      return;
+    }
     if (!file.type.startsWith('image/')) {
       setArchiveStatus('File yang dipilih bukan gambar.', 'error');
       photoInput.value = '';
@@ -315,6 +326,10 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
     photoPreview.hidden = false;
     setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
+  });
+
+  photoInput.addEventListener('cancel', () => {
+    setArchiveStatus('Pemilihan foto dibatalkan. Ketuk kembali untuk memilih foto.');
   });
 
   photoUploadForm.addEventListener('submit', async (event) => {
