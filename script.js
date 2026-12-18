@@ -56,8 +56,12 @@ const photoInput = document.querySelector('#private-photo-file');
 const privatePhoto = document.querySelector('#private-photo');
 const privatePhotoImage = document.querySelector('#private-photo-image');
 const photoEmpty = document.querySelector('#archive-photo-empty');
+const photoPreview = document.querySelector('#photo-preview');
+const photoPreviewImage = document.querySelector('#photo-preview-image');
+const photoPreviewCaption = document.querySelector('#photo-preview-caption');
 const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
+let photoPreviewUrl = null;
 
 function setArchiveStatus(message, state = 'info') {
   if (!archiveStatus) return;
@@ -76,22 +80,28 @@ function getArchiveConfig() {
 
 async function callArchive(action, data = {}, session = archiveSession) {
   const { url, anonKey } = getArchiveConfig();
-  const result = await fetch(`${url}/functions/v1/archive`, {
-    method: 'POST',
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session || anonKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ action, ...data }),
-  });
+  let result;
+  try {
+    result = await fetch(`${url}/functions/v1/archive`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${session || anonKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action, ...data }),
+    });
+  } catch {
+    throw new Error('Tidak dapat menghubungi arsip. Periksa koneksi internet dan pastikan Edge Function archive sudah di-deploy.');
+  }
+
   let response;
   try {
     response = await result.json();
   } catch {
-    throw new Error('Layanan arsip mengirim respons yang tidak dapat dibaca.');
+    throw new Error(`Layanan arsip mengirim respons yang tidak dapat dibaca (HTTP ${result.status}).`);
   }
-  if (!result.ok) throw new Error(response.error || 'Permintaan arsip gagal.');
+  if (!result.ok) throw new Error(response.error || `Permintaan arsip gagal (HTTP ${result.status}).`);
   return response;
 }
 
@@ -149,6 +159,14 @@ async function refreshArchive() {
   }
 }
 
+function clearPhotoPreview() {
+  if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+  photoPreviewUrl = null;
+  if (photoPreviewImage) photoPreviewImage.removeAttribute('src');
+  if (photoPreview) photoPreview.hidden = true;
+  if (photoPreviewCaption) photoPreviewCaption.textContent = '';
+}
+
 function lockArchive(message = 'Arsip terkunci.') {
   archiveSession = null;
   if (archiveContent) archiveContent.hidden = true;
@@ -161,7 +179,77 @@ function lockArchive(message = 'Arsip terkunci.') {
   setArchiveStatus(message);
 }
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && privatePhoto && privatePhotoImage && photoEmpty) {
+async function decodePhoto(file) {
+  if ('createImageBitmap' in window) {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return { image: bitmap, release: () => bitmap.close() };
+    } catch {
+      // Fall back to the browser image decoder for formats it supports.
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Format foto ini tidak dapat dibuka di browser. Coba pilih JPG, PNG, atau WebP.'));
+      element.src = objectUrl;
+    });
+    return { image, release: () => URL.revokeObjectURL(objectUrl) };
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl);
+    throw error;
+  }
+}
+
+function canvasToJpeg(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('Browser gagal menyiapkan foto. Coba file JPG atau PNG lain.'));
+    }, 'image/jpeg', quality);
+  });
+}
+
+async function preparePhoto(file) {
+  const maxInputSize = 20 * 1024 * 1024;
+  const maxOutputSize = 3.5 * 1024 * 1024;
+  if (!file.type.startsWith('image/')) throw new Error('Pilih file gambar dari perangkat.');
+  if (file.size > maxInputSize) throw new Error('Ukuran foto asli maksimal 20 MB.');
+
+  const decoded = await decodePhoto(file);
+  try {
+    const { image } = decoded;
+    const originalWidth = image.width || image.naturalWidth;
+    const originalHeight = image.height || image.naturalHeight;
+    if (!originalWidth || !originalHeight) throw new Error('Ukuran foto tidak dapat dibaca.');
+
+    let scale = Math.min(1, 1920 / originalWidth, 1920 / originalHeight);
+    const canvas = document.createElement('canvas');
+    let blob;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      canvas.width = Math.max(1, Math.round(originalWidth * scale));
+      canvas.height = Math.max(1, Math.round(originalHeight * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Browser tidak dapat memproses foto.');
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      for (let quality = 0.86; quality >= 0.58; quality -= 0.08) {
+        blob = await canvasToJpeg(canvas, quality);
+        if (blob.size <= maxOutputSize) return blob;
+      }
+      scale *= 0.82;
+    }
+    if (blob?.size <= maxOutputSize) return blob;
+    throw new Error('Foto masih terlalu besar setelah diperkecil. Pilih foto yang lebih kecil.');
+  } finally {
+    decoded.release();
+  }
+}
+
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -204,33 +292,51 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     }
   });
 
+  photoInput.addEventListener('change', () => {
+    clearPhotoPreview();
+    const file = photoInput.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setArchiveStatus('File yang dipilih bukan gambar.', 'error');
+      photoInput.value = '';
+      return;
+    }
+    photoPreviewUrl = URL.createObjectURL(file);
+    photoPreviewImage.src = photoPreviewUrl;
+    photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
+    photoPreview.hidden = false;
+    setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
+  });
+
   photoUploadForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const file = photoInput.files?.[0];
-    if (!file) return;
-    if (file.type !== 'image/jpeg' || file.size > 8 * 1024 * 1024) {
-      setArchiveStatus('Pilih foto JPEG dengan ukuran maksimal 8 MB.', 'error');
+    if (!file) {
+      setArchiveStatus('Pilih foto dari perangkat terlebih dahulu.', 'error');
       return;
     }
 
     const submit = photoUploadForm.querySelector('button[type="submit"]');
     submit.disabled = true;
-    setArchiveStatus('Mengunggah foto ke penyimpanan privat…');
+    setArchiveStatus('Menyiapkan foto untuk diunggah…');
     try {
+      const compressedPhoto = await preparePhoto(file);
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.addEventListener('load', () => resolve(reader.result));
         reader.addEventListener('error', () => reject(new Error('File foto tidak dapat dibaca.')));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(compressedPhoto);
       });
       const image = String(dataUrl).split(',')[1];
       if (!image) throw new Error('Data foto tidak valid.');
+      setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
       await callArchive('upload', { image });
       photoUploadForm.reset();
+      clearPhotoPreview();
       await refreshArchive();
       setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
     } catch (error) {
-      setArchiveStatus(error.message, 'error');
+      setArchiveStatus(error.message || 'Unggah foto gagal.', 'error');
     } finally {
       submit.disabled = false;
     }
