@@ -166,13 +166,17 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
       return response({ ok: true });
     }
     case "upload": {
-      const encoded = typeof body.image === "string" ? body.image : "";
-      if (!encoded || encoded.length > 11_200_000) return response({ error: "Foto kosong atau lebih besar dari 8 MB." }, 400);
       let image: Uint8Array;
-      try {
-        image = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-      } catch {
-        return response({ error: "Format data foto tidak valid." }, 400);
+      if (body.image instanceof Uint8Array) {
+        image = body.image;
+      } else {
+        const encoded = typeof body.image === "string" ? body.image : "";
+        if (!encoded || encoded.length > 11_200_000) return response({ error: "Foto kosong atau lebih besar dari 8 MB." }, 400);
+        try {
+          image = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+        } catch {
+          return response({ error: "Format data foto tidak valid." }, 400);
+        }
       }
       if (image.length > 8 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
         return response({ error: "Pilih foto JPEG dengan ukuran maksimal 8 MB." }, 400);
@@ -205,7 +209,14 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try {
-    body = await request.json();
+    if (new URL(request.url).searchParams.get("action") === "upload") {
+      if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "image/jpeg") {
+        return response({ error: "Format unggahan harus JPEG." }, 415);
+      }
+      body = { action: "upload", image: new Uint8Array(await request.arrayBuffer()) };
+    } else {
+      body = await request.json();
+    }
   } catch {
     return response({ error: "Format permintaan tidak valid." }, 400);
   }

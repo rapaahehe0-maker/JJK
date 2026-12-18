@@ -88,16 +88,17 @@ function getArchiveConfig() {
 
 async function callArchive(action, data = {}, session = archiveSession) {
   const { url, anonKey } = getArchiveConfig();
+  const imageUpload = action === 'upload' && data.image instanceof Blob;
   let result;
   try {
-    result = await fetch(`${url}/functions/v1/archive`, {
+    result = await fetch(`${url}/functions/v1/archive${imageUpload ? '?action=upload' : ''}`, {
       method: 'POST',
       headers: {
         apikey: anonKey,
         Authorization: `Bearer ${session || anonKey}`,
-        'Content-Type': 'application/json',
+        'Content-Type': imageUpload ? 'image/jpeg' : 'application/json',
       },
-      body: JSON.stringify({ action, ...data }),
+      body: imageUpload ? data.image : JSON.stringify({ action, ...data }),
     });
   } catch {
     throw new Error('Tidak dapat menghubungi arsip. Periksa koneksi internet dan pastikan Edge Function archive sudah di-deploy.');
@@ -329,16 +330,8 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     setArchiveStatus('Menyiapkan foto untuk diunggah…');
     try {
       const compressedPhoto = await preparePhoto(file);
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.addEventListener('load', () => resolve(reader.result));
-        reader.addEventListener('error', () => reject(new Error('File foto tidak dapat dibaca.')));
-        reader.readAsDataURL(compressedPhoto);
-      });
-      const image = String(dataUrl).split(',')[1];
-      if (!image) throw new Error('Data foto tidak valid.');
       setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
-      await callArchive('upload', { image });
+      await callArchive('upload', { image: compressedPhoto });
       photoUploadForm.reset();
       clearPhotoPreview();
       await refreshArchive();
