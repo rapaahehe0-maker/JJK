@@ -175,6 +175,10 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
       await refreshArchive();
       setArchiveStatus('Arsip terbuka.', 'success');
     } catch (error) {
+      archiveSession = null;
+      archiveContent.hidden = true;
+      archiveForm.hidden = false;
+      archivePin.value = '';
       setArchiveStatus(error.message, 'error');
     } finally {
       submit.disabled = false;
