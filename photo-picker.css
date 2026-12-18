@@ -1,0 +1,9 @@
+.photo-source-options {
+  display: grid;
+  gap: 10px;
+}
+
+.photo-picker-link {
+  color: inherit;
+  text-decoration: none;
+}
