@@ -59,14 +59,22 @@ const photoEmpty = document.querySelector('#archive-photo-empty');
 const photoPreview = document.querySelector('#photo-preview');
 const photoPreviewImage = document.querySelector('#photo-preview-image');
 const photoPreviewCaption = document.querySelector('#photo-preview-caption');
+const archiveUploadStatus = document.createElement('p');
+archiveUploadStatus.className = 'archive-status';
+archiveUploadStatus.setAttribute('role', 'status');
+archiveUploadStatus.setAttribute('aria-live', 'polite');
+photoUploadForm?.append(archiveUploadStatus);
 const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let photoPreviewUrl = null;
 
 function setArchiveStatus(message, state = 'info') {
-  if (!archiveStatus) return;
-  archiveStatus.textContent = message;
-  archiveStatus.dataset.state = state;
+  if (archiveStatus) {
+    archiveStatus.textContent = message;
+    archiveStatus.dataset.state = state;
+  }
+  archiveUploadStatus.textContent = message;
+  archiveUploadStatus.dataset.state = state;
 }
 
 function getArchiveConfig() {
