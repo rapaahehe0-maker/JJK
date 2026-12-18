@@ -53,6 +53,7 @@ const storyBody = document.querySelector('#story-body');
 const storyList = document.querySelector('#story-list');
 const photoUploadForm = document.querySelector('#photo-upload-form');
 const photoInput = document.querySelector('#private-photo-file');
+const photoFileInput = document.querySelector('#private-photo-file-browser');
 const privatePhoto = document.querySelector('#private-photo');
 const privatePhotoImage = document.querySelector('#private-photo-image');
 const photoEmpty = document.querySelector('#archive-photo-empty');
@@ -67,6 +68,7 @@ photoUploadForm?.append(archiveUploadStatus);
 const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let photoPreviewUrl = null;
+let selectedPhotoFile = null;
 
 function setArchiveStatus(message, state = 'info') {
   if (archiveStatus) {
@@ -222,10 +224,14 @@ function canvasToJpeg(canvas, quality) {
   });
 }
 
+function isImageFile(file) {
+  return file.type.startsWith('image/') || /\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i.test(file.name);
+}
+
 async function preparePhoto(file) {
   const maxInputSize = 20 * 1024 * 1024;
   const maxOutputSize = 3.5 * 1024 * 1024;
-  if (!file.type.startsWith('image/')) throw new Error('Pilih file gambar dari perangkat.');
+  if (!isImageFile(file)) throw new Error('Pilih file gambar dari perangkat.');
   if (file.size > maxInputSize) throw new Error('Ukuran foto asli maksimal 20 MB.');
 
   const decoded = await decodePhoto(file);
@@ -258,7 +264,7 @@ async function preparePhoto(file) {
   }
 }
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && photoFileInput && privatePhoto && privatePhotoImage && photoEmpty && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -301,28 +307,36 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     }
   });
 
-  photoInput.addEventListener('change', () => {
+  const handlePhotoSelection = (event) => {
     clearPhotoPreview();
-    const file = photoInput.files?.[0];
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) {
       setArchiveStatus('Belum ada foto yang dipilih.', 'info');
       return;
     }
-    if (!file.type.startsWith('image/')) {
+    if (!isImageFile(file)) {
+      selectedPhotoFile = null;
       setArchiveStatus('File yang dipilih bukan gambar.', 'error');
       photoInput.value = '';
+      photoFileInput.value = '';
       return;
     }
+    selectedPhotoFile = file;
+    if (input === photoInput) photoFileInput.value = '';
+    else photoInput.value = '';
     photoPreviewUrl = URL.createObjectURL(file);
     photoPreviewImage.src = photoPreviewUrl;
     photoPreviewCaption.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB sebelum dikompres`;
     photoPreview.hidden = false;
     setArchiveStatus('Foto siap. Foto akan diperkecil dan diubah ke JPG sebelum diunggah.');
-  });
+  };
+  photoInput.addEventListener('change', handlePhotoSelection);
+  photoFileInput.addEventListener('change', handlePhotoSelection);
 
   photoUploadForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const file = photoInput.files?.[0];
+    const file = selectedPhotoFile;
     if (!file) {
       setArchiveStatus('Pilih foto dari perangkat terlebih dahulu.', 'error');
       return;
@@ -336,6 +350,7 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
       setArchiveStatus(`Mengunggah foto privat (${(compressedPhoto.size / (1024 * 1024)).toFixed(1)} MB)…`);
       await callArchive('upload', { image: compressedPhoto });
       photoUploadForm.reset();
+      selectedPhotoFile = null;
       clearPhotoPreview();
       await refreshArchive();
       setArchiveStatus('Foto berhasil disimpan secara privat.', 'success');
