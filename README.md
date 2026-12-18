@@ -2,18 +2,27 @@
 
 Portofolio personal statis dengan ruang arsip privat untuk cerita dan foto. Arsip menggunakan Supabase Edge Function dan bucket privat; PIN dan service-role key tidak dimasukkan ke kode frontend.
 
+## Menghubungkan GitHub Actions ke Supabase
+
+Repo ini memiliki workflow untuk deploy otomatis fungsi `archive` ke project Supabase setiap ada perubahan pada `supabase/functions/archive/` atau `supabase/config.toml`.
+
+1. Buat token di [Supabase Account → Access Tokens](https://supabase.com/dashboard/account/tokens). Jangan kirim atau commit token tersebut.
+2. Buka **GitHub repo → Settings → Secrets and variables → Actions → New repository secret**.
+3. Isi nama secret `SUPABASE_ACCESS_TOKEN`, tempel token sebagai nilainya, lalu simpan.
+4. Jalankan workflow **Actions → Deploy Supabase archive → Run workflow** untuk deploy pertama. Deploy berikutnya berjalan otomatis saat file fungsi/config diubah pada `main`.
+
 ## Menyiapkan arsip privat
 
 1. Project Supabase sudah diarahkan dari frontend melalui `supabase-config.js`.
 2. Di Supabase Dashboard > **SQL Editor**, jalankan isi `supabase/schema.sql` sekali.
-3. Di **Edge Functions > Secrets**, isi `ARCHIVE_PIN` dengan PIN baru yang tidak pernah dipublikasikan, `ARCHIVE_SESSION_SECRET` dengan string acak rahasia minimal 32 karakter, serta pastikan `SUPABASE_SERVICE_ROLE_KEY` tersedia sebagai secret. Jangan commit atau bagikan secrets ini.
-4. Deploy Edge Function `archive` dari root repo. Dengan Supabase CLI: login, lalu jalankan `supabase functions deploy archive --no-verify-jwt` (project ref sudah di `supabase/config.toml`).
-5. Setelah fungsi aktif, buka situs dan gunakan PIN baru. Unggah foto JPEG lewat form arsip; file akan disimpan di bucket `kenangan` yang privat, bukan di repo.
+3. Di **Edge Functions → Secrets**, isi `ARCHIVE_PIN` dengan PIN baru yang tidak pernah dipublikasikan dan `ARCHIVE_SESSION_SECRET` dengan string acak rahasia minimal 32 karakter. Jangan commit atau bagikan secrets ini.
+4. Pastikan secrets bawaan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` tersedia untuk fungsi. Jangan pernah masukkan service-role key ke frontend atau GitHub repo.
+5. Setelah workflow pertama berhasil, buka situs dan gunakan PIN. Unggah foto JPEG lewat form arsip; file akan disimpan di bucket `kenangan` yang privat, bukan ke repo.
 
-**Penting:** PIN enam digit mudah ditebak. Ada pembatasan 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat foto, membaca, menambah, dan menghapus cerita, serta mengganti foto. Jangan simpan informasi yang sangat sensitif.
+**Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat foto, membaca, menambah, dan menghapus cerita, serta mengganti foto. Jangan simpan informasi sangat sensitif.
 
 Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwayat commit lama. Menghapusnya sepenuhnya memerlukan penulisan ulang riwayat Git.
 
 ## Menjalankan
 
-Buka `index.html` atau gunakan server lokal. Arsip baru aktif setelah SQL dijalankan, Edge Function secrets diatur, dan fungsi dideploy.
+Buka `index.html` atau gunakan server lokal. Arsip baru aktif setelah skema SQL dijalankan, secrets diatur, dan workflow deploy sukses.
