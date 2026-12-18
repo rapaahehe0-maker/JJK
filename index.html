@@ -11,6 +11,9 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="graduation.css" />
+    <link rel="stylesheet" href="memory-auth.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
     <script src="script.js" defer></script>
   </head>
   <body>
@@ -20,7 +23,7 @@
         <a class="brand" href="#beranda" aria-label="Kembali ke beranda"><span class="brand-mark">R</span><span>ruang<span class="brand-accent">rapaa</span></span></a>
         <button class="menu-toggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="nav-links"><span></span><span></span></button>
         <div class="nav-links" id="nav-links">
-          <a href="#tentang">Tentang</a><a href="#kelulusan">Kelulusan</a><a href="#keahlian">Keahlian</a><a href="#proyek">Proyek</a>
+          <a href="#tentang">Tentang</a><a href="#kelulusan">Kenangan</a><a href="#keahlian">Keahlian</a><a href="#proyek">Proyek</a>
           <a class="nav-contact" href="#kontak">Hubungi saya <span aria-hidden="true">↗</span></a>
         </div>
       </nav>
@@ -56,9 +59,23 @@
 
       <section class="section shell graduation-section" id="kelulusan">
         <div class="section-kicker reveal"><span>02</span> / MOMEN BERHARGA</div>
-        <div class="graduation-grid reveal">
-          <figure class="graduation-photo"><img src="SAVE_20260114_181019.jpg" alt="Rapa Syahreza bersama keluarga saat kelulusan SMP" loading="lazy" /><figcaption>Kenangan kelulusan SMP bersama keluarga</figcaption></figure>
-          <div class="graduation-copy"><span class="project-type">LANGKAH BARU</span><h2 class="section-title">Kelulusan<br /><span class="muted-title">SMP.</span></h2><p>Satu langkah penting yang saya rayakan bersama keluarga. Terima kasih atas dukungan dan doa yang mengiringi perjalanan ini.</p></div>
+        <div class="graduation-copy reveal"><span class="project-type">LANGKAH BARU</span><h2 class="section-title">Kelulusan<br /><span class="muted-title">SMP.</span></h2><p>Satu langkah penting yang saya rayakan bersama keluarga. Terima kasih atas dukungan dan doa yang mengiringi perjalanan ini.</p></div>
+        <div class="memory-panel reveal">
+          <div class="memory-auth" id="memory-auth">
+            <span class="memory-lock" aria-hidden="true">⌑</span>
+            <h3>Kenangan ini khusus untuk anggota</h3>
+            <p>Masuk atau buat akun untuk melihat foto kelulusan.</p>
+            <form id="memory-auth-form">
+              <label for="memory-email">Email</label>
+              <input id="memory-email" name="email" type="email" autocomplete="email" required />
+              <label for="memory-password">Kata sandi</label>
+              <input id="memory-password" name="password" type="password" autocomplete="current-password" minlength="8" required />
+              <div class="memory-actions"><button class="button button-primary" type="submit">Masuk <span aria-hidden="true">→</span></button><button class="memory-signup" id="memory-signup" type="button">Buat akun</button></div>
+            </form>
+            <p class="memory-status" id="memory-status" role="status" aria-live="polite">Menghubungkan layanan akun…</p>
+            <button class="memory-signout" id="memory-signout" type="button" hidden>Keluar</button>
+          </div>
+          <figure class="memory-photo" id="memory-photo" hidden><img id="memory-image" alt="Rapa Syahreza bersama keluarga saat kelulusan SMP" /><figcaption>Kenangan kelulusan SMP bersama keluarga</figcaption></figure>
         </div>
       </section>
 
