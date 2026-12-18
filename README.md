@@ -11,11 +11,11 @@ Buka `index.html` langsung di browser, atau gunakan ekstensi server lokal editor
 1. Buat project di [Supabase](https://supabase.com/dashboard) dan salin Project URL serta anon/publishable key dari **Project Settings → API**.
 2. Isi `url` dan `anonKey` di `supabase-config.js`. Kunci `service_role` tidak boleh dimasukkan ke situs.
 3. Buka **SQL Editor** di Supabase, lalu jalankan `supabase/setup.sql`.
-4. Di **Authentication → URL Configuration**, tambahkan `https://raparaja43-star.github.io` ke daftar Redirect URLs.
+4. Di **Authentication → URL Configuration**, tambahkan `https://raparaja43-star.github.io/Web-rumahrapaa/` ke daftar Redirect URLs.
 5. Di **Storage**, pastikan bucket `kenangan` berstatus private, lalu unggah foto dengan path persis `kelulusan-smp.jpg`.
 6. Pastikan konfirmasi email aktif untuk pendaftaran. Semua akun yang berhasil login dapat melihat foto.
 
-Foto tidak lagi perlu berada di root repo publik setelah dipindahkan ke bucket privat. Ingat, siapa pun boleh mendaftar sesuai pengaturan sekarang; gunakan daftar undangan jika foto hanya boleh dilihat orang tertentu.
+Foto tidak lagi berada di root repo pada branch terbaru setelah dipindahkan ke bucket privat. Ingat, siapa pun boleh mendaftar sesuai pengaturan sekarang; gunakan daftar undangan jika foto hanya boleh dilihat orang tertentu.
 
 ## Personalisasi
 
