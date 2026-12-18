@@ -69,23 +69,32 @@ function serviceHeaders(extra: Record<string, string> = {}) {
 }
 
 async function rest(path: string, init: RequestInit = {}) {
-  const result = await fetch(`${baseUrl}/rest/v1/${path}`, {
-    ...init,
-    headers: serviceHeaders({ "Content-Type": "application/json", ...init.headers as Record<string, string> }),
-  });
+  const headers = new Headers(init.headers);
+  headers.set("apikey", serviceKey!);
+  headers.set("Authorization", `Bearer ${serviceKey!}`);
+  if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
+  const result = await fetch(`${baseUrl}/rest/v1/${path}`, { ...init, headers });
   if (!result.ok) throw new Error("Penyimpanan arsip gagal memproses permintaan.");
   if (result.status === 204) return null;
   return await result.json();
 }
 
 async function storageSignedUrl() {
+  const objectsResponse = await fetch(`${baseUrl}/storage/v1/object/list/kenangan`, {
+    method: "POST",
+    headers: serviceHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ prefix: "", limit: 100, search: "kelulusan-smp.jpg" }),
+  });
+  if (!objectsResponse.ok) throw new Error("Tidak dapat memeriksa foto arsip.");
+  const objects = await objectsResponse.json();
+  if (!objects.some((object: { name?: string }) => object.name === "kelulusan-smp.jpg")) return null;
+
   const result = await fetch(`${baseUrl}/storage/v1/object/sign/kenangan/kelulusan-smp.jpg`, {
     method: "POST",
     headers: serviceHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ expiresIn: 300 }),
+    body: JSON.stringify({ expiresIn: 3600 }),
   });
-  if (result.status === 404) return null;
-  if (!result.ok) throw new Error("Tidak dapat memuat foto arsip.");
+  if (!result.ok) throw new Error("Tidak dapat membuat tautan foto privat.");
   const data = await result.json();
   const path = data.signedURL ?? data.signedUrl;
   if (typeof path !== "string") throw new Error("Tautan foto tidak valid.");
