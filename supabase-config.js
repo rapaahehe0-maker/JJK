@@ -1,6 +1,5 @@
-// URL dan anon key Supabase memang digunakan oleh frontend publik.
-// Jangan pernah meletakkan service_role key, PIN arsip, atau session secret di sini.
+// Public frontend configuration. Never put service_role keys or archive secrets here.
 window.PORTFOLIO_SUPABASE = {
-  url: 'https://YOUR_PROJECT_ID.supabase.co',
-  anonKey: 'YOUR_SUPABASE_ANON_KEY',
+  url: 'https://dgkrsnxnlhhxrtwkfwgf.supabase.co',
+  anonKey: 'sb_publishable_3T5P1b9k4AfzFkk1zS6ezg_r8ZS03dG',
 };
