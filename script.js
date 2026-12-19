@@ -434,8 +434,126 @@ function getVideoContentType(file, maxSize) {
   const extension = file.name.split('.').pop()?.toLowerCase();
   const contentType = allowedTypes.has(file.type) ? file.type : inferredTypes[extension];
   if (!contentType) throw new Error('Pilih video MP4, WebM, MOV, atau 3GP.');
-  if (file.size > maxSize) throw new Error(`Ukuran video maksimal ${(maxSize / (1024 * 1024)).toFixed(0)} MB.`);
+  if (maxSize && file.size > maxSize) throw new Error(`Ukuran video maksimal ${(maxSize / (1024 * 1024)).toFixed(0)} MB.`);
   return contentType;
+}
+
+async function compressVideoForUpload(file, maxSize, reportProgress) {
+  const video = document.createElement('video');
+  const objectUrl = URL.createObjectURL(file);
+  let stream = null;
+  video.preload = 'auto';
+  video.playsInline = true;
+  video.src = objectUrl;
+
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Video terlalu lama dibuka untuk dikompres.')), 30_000);
+      video.addEventListener('loadedmetadata', () => {
+        clearTimeout(timeout);
+        resolve();
+      }, { once: true });
+      video.addEventListener('error', () => {
+        clearTimeout(timeout);
+        reject(new Error('Browser tidak dapat membaca video ini untuk dikompres.'));
+      }, { once: true });
+    });
+
+    if (!Number.isFinite(video.duration) || video.duration <= 0) {
+      throw new Error('Durasi video tidak dapat dibaca untuk kompresi otomatis.');
+    }
+    const captureStream = video.captureStream || video.mozCaptureStream;
+    if (typeof captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      throw new Error('Browser ini tidak mendukung kompresi video otomatis. Coba Chrome terbaru atau pilih video di bawah batas ukuran.');
+    }
+
+    stream = captureStream.call(video);
+    if (!stream.getVideoTracks().length) {
+      throw new Error('Browser tidak dapat membaca gambar video untuk dikompres.');
+    }
+
+    const mimeTypes = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4',
+    ];
+    const mimeType = typeof MediaRecorder.isTypeSupported === 'function'
+      ? mimeTypes.find((type) => MediaRecorder.isTypeSupported(type))
+      : '';
+    if (!mimeType) {
+      throw new Error('Browser ini tidak menyediakan format kompresi video yang didukung.');
+    }
+
+    const targetSize = Math.floor(maxSize * 0.9);
+    let targetBitrate = Math.max(100_000, Math.floor((targetSize * 8) / video.duration - 96_000));
+    let result = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (video.currentTime > 0) {
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('Gagal mengulang video untuk kompresi.')), 10_000);
+          video.addEventListener('seeked', () => {
+            clearTimeout(timeout);
+            resolve();
+          }, { once: true });
+          video.currentTime = 0;
+        });
+      }
+
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: targetBitrate,
+        audioBitsPerSecond: 96_000,
+      });
+      result = await new Promise((resolve, reject) => {
+        let settled = false;
+        const fail = (error) => {
+          if (settled) return;
+          settled = true;
+          if (recorder.state !== 'inactive') recorder.stop();
+          reject(error);
+        };
+        recorder.addEventListener('dataavailable', (event) => {
+          if (event.data.size) chunks.push(event.data);
+        });
+        recorder.addEventListener('error', () => fail(new Error('Browser gagal mengompres video ini.')));
+        recorder.addEventListener('stop', () => {
+          if (settled) return;
+          settled = true;
+          resolve(new Blob(chunks, { type: recorder.mimeType || mimeType }));
+        }, { once: true });
+        video.addEventListener('timeupdate', () => {
+          reportProgress(Math.min(99, Math.floor((video.currentTime / video.duration) * 100)), attempt + 1);
+        });
+        video.addEventListener('ended', () => {
+          if (recorder.state !== 'inactive') recorder.stop();
+        }, { once: true });
+        recorder.start(1000);
+        video.play().catch(() => fail(new Error('Browser tidak dapat memutar video untuk kompresi.')));
+      });
+
+      if (result.size <= maxSize) break;
+      targetBitrate = Math.max(64_000, Math.floor(targetBitrate * (maxSize / result.size) * 0.82));
+    }
+
+    if (!result || result.size > maxSize) {
+      const maxSizeMb = (maxSize / (1024 * 1024)).toFixed(0);
+      throw new Error(`Video tetap lebih dari ${maxSizeMb} MB setelah dikompres. Coba video yang lebih pendek atau beresolusi lebih rendah.`);
+    }
+    const outputType = result.type.split(';')[0].trim().toLowerCase();
+    const outputExtension = outputType === 'video/webm' ? 'webm' : 'mp4';
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    reportProgress(100, 4);
+    return new File([result], `${baseName}-compressed.${outputExtension}`, { type: outputType });
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    stream?.getTracks().forEach((track) => track.stop());
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function uploadSignedVideo(file, contentType, upload, onProgress) {
@@ -531,10 +649,10 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
       return;
     }
     try {
-      getVideoContentType(file, ui.maxVideoSize);
+      getVideoContentType(file);
       selectedVideo = file;
       fileInputs.filter((otherInput) => otherInput !== input).forEach((otherInput) => { otherInput.value = ''; });
-      selection.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+      selection.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB${file.size > ui.maxVideoSize ? ' · akan dikompres otomatis sebelum diunggah' : ''}`;
       selection.hidden = false;
       ui.status('Video siap diunggah.');
     } catch (error) {
@@ -555,6 +673,16 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
     ui.status('Menyiapkan upload video…');
     let reservationId = null;
     try {
+      if (selectedVideo.size > ui.maxVideoSize) {
+        const originalName = selectedVideo.name;
+        const compressedVideo = await compressVideoForUpload(
+          selectedVideo,
+          ui.maxVideoSize,
+          (percent, attempt) => ui.status(`Mengompres video (${percent}%, percobaan ${attempt})…`),
+        );
+        selectedVideo = compressedVideo;
+        selection.textContent = `${originalName} · dikompres menjadi ${(compressedVideo.size / (1024 * 1024)).toFixed(1)} MB`;
+      }
       const contentType = getVideoContentType(selectedVideo, ui.maxVideoSize);
       const prepared = await callArchive(
         action,
