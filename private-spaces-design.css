@@ -375,6 +375,11 @@
   cursor: not-allowed;
 }
 
+.video-picker-trigger[aria-disabled=true] {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
 .photo-picker:hover {
   border-color: rgba(var(--space-accent-rgb), .6);
   background: rgba(var(--space-accent-rgb), .075);
@@ -494,7 +499,7 @@
   border-radius: 8px;
   background: rgba(255, 110, 110, .055);
   color: #ffaaa9;
-  content: "Batas 5 video tercapai. Hapus video untuk menambahkan yang baru.";
+  content: "Batas video tercapai. Hapus video untuk menambahkan yang baru.";
   font-size: 10px;
   line-height: 1.6;
 }
