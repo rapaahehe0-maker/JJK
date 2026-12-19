@@ -173,7 +173,9 @@ async function uploadVideo(body: Record<string, unknown>, roomId: string | null 
         body: JSON.stringify({ p_caption: caption, p_content_type: contentType }),
       });
   } catch (error) {
-    if (error instanceof Error && error.message.includes("maksimal 5 video")) {
+    if (error instanceof Error && (
+      error.message.includes("maksimal 2 video") || error.message.includes("maksimal 5 video")
+    )) {
       return response({ error: error.message }, 409);
     }
     throw error;
