@@ -10,7 +10,9 @@ const baseUrl = Deno.env.get("SUPABASE_URL");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const archivePin = Deno.env.get("ARCHIVE_PIN");
 const sessionSecret = Deno.env.get("ARCHIVE_SESSION_SECRET");
-const maxVideoSize = 20 * 1024 * 1024;
+const maxArchiveVideoSize = 50 * 1024 * 1024;
+const maxSecretRoomVideoSize = 20 * 1024 * 1024;
+const maxFunctionRequestSize = 10 * 1024 * 1024;
 const allowedVideoTypes = new Set(["video/mp4", "video/webm", "video/quicktime", "video/3gpp"]);
 
 function response(body: unknown, status = 200) {
@@ -151,16 +153,39 @@ function validVideoSignature(video: Uint8Array, contentType: string) {
   return false;
 }
 
+async function cleanupExpiredVideoReservations(roomId: string | null) {
+  const table = roomId ? "secret_room_videos" : "archive_videos";
+  const roomFilter = roomId ? `&room_id=eq.${encodeURIComponent(roomId)}` : "";
+  const expired = await rest(
+    `${table}?upload_expires_at=lt.${encodeURIComponent(new Date().toISOString())}${roomFilter}&select=id,object_name`,
+  ) as { id: string; object_name: string }[];
+  for (const reservation of expired) {
+    const removed = await fetch(
+      `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(reservation.object_name)}`,
+      { method: "DELETE", headers: serviceHeaders() },
+    );
+    if (!removed.ok && removed.status !== 404) {
+      throw new Error("Tidak dapat membersihkan upload video yang kedaluwarsa.");
+    }
+    await rest(
+      `${table}?id=eq.${encodeURIComponent(reservation.id)}&upload_expires_at=not.is.null`,
+      { method: "DELETE" },
+    );
+  }
+}
+
 async function uploadVideo(body: Record<string, unknown>, roomId: string | null = null) {
   const caption = typeof body.caption === "string" ? body.caption.trim() : "";
   const contentType = typeof body.contentType === "string" ? body.contentType.toLowerCase() : "";
-  const video = body.video instanceof Uint8Array ? body.video : new Uint8Array();
+  const size = typeof body.size === "number" ? body.size : 0;
+  const maxVideoSize = roomId ? maxSecretRoomVideoSize : maxArchiveVideoSize;
   if (caption.length > 200) return response({ error: "Caption video maksimal 200 karakter." }, 400);
   if (!allowedVideoTypes.has(contentType)) return response({ error: "Format video harus MP4, WebM, MOV, atau 3GP." }, 415);
-  if (!video.length || video.length > maxVideoSize || !validVideoSignature(video, contentType)) {
-    return response({ error: "Video tidak valid atau ukurannya melebihi 20 MB." }, 400);
+  if (!Number.isSafeInteger(size) || size <= 0 || size > maxVideoSize) {
+    return response({ error: `Ukuran video harus lebih dari 0 dan maksimal ${maxVideoSize / (1024 * 1024)} MB.` }, 400);
   }
 
+  await cleanupExpiredVideoReservations(roomId);
   let reservations: { id: string; object_name: string }[];
   try {
     reservations = roomId
@@ -185,30 +210,130 @@ async function uploadVideo(body: Record<string, unknown>, roomId: string | null 
   const table = roomId ? "secret_room_videos" : "archive_videos";
 
   try {
-    const uploaded = await fetch(
-      `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(reservation.object_name)}`,
+    const signed = await fetch(
+      `${baseUrl}/storage/v1/object/upload/sign/kenangan/${encodeURIComponent(reservation.object_name)}`,
       {
         method: "POST",
-        headers: serviceHeaders({ "Content-Type": contentType, "x-upsert": "false" }),
-        body: video,
+        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ upsert: false }),
       },
     );
-    if (!uploaded.ok) throw new Error(`Upload video gagal (${uploaded.status}).`);
+    if (!signed.ok) throw new Error(`Tidak dapat menyiapkan upload video (${signed.status}).`);
+    const signedData = await signed.json();
+    if (typeof signedData.token !== "string" || !signedData.token) {
+      throw new Error("Supabase tidak mengembalikan token upload yang valid.");
+    }
+    return response({
+      ok: true,
+      upload: {
+        id: reservation.id,
+        objectName: reservation.object_name,
+        token: signedData.token,
+      },
+    });
   } catch (error) {
     await rest(`${table}?id=eq.${encodeURIComponent(reservation.id)}`, { method: "DELETE" });
     throw error;
   }
+}
 
+async function verifyStoredVideo(objectName: string, contentType: string, maxVideoSize: number) {
+  const encodedName = encodeURIComponent(objectName);
+  const infoResponse = await fetch(`${baseUrl}/storage/v1/object/info/kenangan/${encodedName}`, {
+    headers: serviceHeaders(),
+  });
+  if (!infoResponse.ok) throw new Error("Video belum ditemukan di penyimpanan.");
+  const info = await infoResponse.json();
+  const metadata = info.metadata ?? {};
+  const size = Number(metadata.size ?? metadata.contentLength);
+  const storedType = String(metadata.mimetype ?? info.contentType ?? "").toLowerCase();
+  if (!Number.isSafeInteger(size) || size <= 0 || size > maxVideoSize || storedType !== contentType) {
+    throw new Error(`Video yang diunggah tidak valid atau ukurannya melebihi ${maxVideoSize / (1024 * 1024)} MB.`);
+  }
+
+  const sampleResponse = await fetch(`${baseUrl}/storage/v1/object/kenangan/${encodedName}`, {
+    headers: serviceHeaders({ Range: "bytes=0-11" }),
+  });
+  if (!sampleResponse.ok || !sampleResponse.body) throw new Error("Tidak dapat memeriksa format video.");
+  const reader = sampleResponse.body.getReader();
+  const sample = new Uint8Array(12);
+  let length = 0;
+  try {
+    while (length < sample.length) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const amount = Math.min(value.length, sample.length - length);
+      sample.set(value.subarray(0, amount), length);
+      length += amount;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (!validVideoSignature(sample.subarray(0, length), contentType)) {
+    throw new Error("Isi file tidak sesuai dengan format video yang dipilih.");
+  }
+  return size;
+}
+
+async function completeVideoUpload(body: Record<string, unknown>, roomId: string | null = null) {
+  const id = typeof body.id === "string" ? body.id : "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID upload video tidak valid." }, 400);
+  const table = roomId ? "secret_room_videos" : "archive_videos";
+  const maxVideoSize = roomId ? maxSecretRoomVideoSize : maxArchiveVideoSize;
+  const roomFilter = roomId ? `&room_id=eq.${encodeURIComponent(roomId)}` : "";
+  const rows = await rest(
+    `${table}?id=eq.${encodeURIComponent(id)}&upload_expires_at=gt.${encodeURIComponent(new Date().toISOString())}${roomFilter}&select=id,object_name,caption,content_type`,
+  ) as { id: string; object_name: string; caption: string; content_type: string }[];
+  const reservation = rows[0];
+  if (!reservation) return response({ error: "Upload video tidak ditemukan atau sudah kedaluwarsa." }, 404);
+
+  try {
+    await verifyStoredVideo(reservation.object_name, reservation.content_type, maxVideoSize);
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : "Video yang diunggah tidak valid." }, 400);
+  }
+  const videoUrl = await storageSignedUrl(reservation.object_name);
+  await rest(
+    roomId ? "rpc/archive_confirm_secret_room_video_upload" : "rpc/archive_confirm_video_upload",
+    {
+      method: "POST",
+      body: JSON.stringify(roomId
+        ? { p_video_id: id, p_room_id: roomId }
+        : { p_video_id: id }),
+    },
+  );
   return response({
     ok: true,
     video: {
       id: reservation.id,
       object_name: reservation.object_name,
-      caption,
-      content_type: contentType,
-      videoUrl: await storageSignedUrl(reservation.object_name),
+      caption: reservation.caption,
+      content_type: reservation.content_type,
+      videoUrl,
     },
   });
+}
+
+async function abortVideoUpload(body: Record<string, unknown>, roomId: string | null = null) {
+  const id = typeof body.id === "string" ? body.id : "";
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID upload video tidak valid." }, 400);
+  const table = roomId ? "secret_room_videos" : "archive_videos";
+  const roomFilter = roomId ? `&room_id=eq.${encodeURIComponent(roomId)}` : "";
+  const rows = await rest(
+    `${table}?id=eq.${encodeURIComponent(id)}&upload_expires_at=not.is.null${roomFilter}&select=object_name`,
+  ) as { object_name: string }[];
+  if (!rows.length) return response({ ok: true });
+
+  const removed = await fetch(
+    `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(rows[0].object_name)}`,
+    { method: "DELETE", headers: serviceHeaders() },
+  );
+  if (!removed.ok && removed.status !== 404) throw new Error("Upload video gagal dibersihkan dari penyimpanan.");
+  await rest(
+    `${table}?id=eq.${encodeURIComponent(id)}&upload_expires_at=not.is.null${roomFilter}`,
+    { method: "DELETE" },
+  );
+  return response({ ok: true });
 }
 
 function getIp(request: Request) {
@@ -337,7 +462,7 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
         `secret_room_photos?room_id=eq.${roomId}&select=id,object_name,caption,created_at&order=created_at.desc`,
       );
       const videos = await rest(
-        `secret_room_videos?room_id=eq.${roomId}&select=id,object_name,caption,content_type,created_at&order=created_at.desc`,
+        `secret_room_videos?room_id=eq.${roomId}&upload_expires_at=is.null&select=id,object_name,caption,content_type,created_at&order=created_at.desc`,
       );
       const signedPhotos = await Promise.all(photos.map(async (photo: {
         id: string;
@@ -441,6 +566,10 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
     }
     case "secret_room_video_upload":
       return await uploadVideo(body, roomId);
+    case "secret_room_video_upload_complete":
+      return await completeVideoUpload(body, roomId);
+    case "secret_room_video_upload_abort":
+      return await abortVideoUpload(body, roomId);
     case "secret_room_video_delete": {
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID video tidak valid." }, 400);
@@ -472,7 +601,7 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
     case "list": {
       const stories = await rest("archive_stories?select=id,title,body,created_at&order=created_at.desc");
       const photos = await rest("archive_photos?select=id,object_name,caption,created_at&order=created_at.desc");
-      const videos = await rest("archive_videos?select=id,object_name,caption,content_type,created_at&order=created_at.desc");
+      const videos = await rest("archive_videos?upload_expires_at=is.null&select=id,object_name,caption,content_type,created_at&order=created_at.desc");
       const signedPhotos = await Promise.all(photos.map(async (photo: {
         id: string;
         object_name: string;
@@ -522,6 +651,10 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
     }
     case "video_upload":
       return await uploadVideo(body);
+    case "video_upload_complete":
+      return await completeVideoUpload(body);
+    case "video_upload_abort":
+      return await abortVideoUpload(body);
     case "video_delete": {
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID video tidak valid." }, 400);
@@ -613,7 +746,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > maxVideoSize + 1_000_000) return response({ error: "Permintaan terlalu besar." }, 413);
+  if (contentLength > maxFunctionRequestSize) return response({ error: "Permintaan terlalu besar." }, 413);
 
   let body: Record<string, unknown>;
   try {
