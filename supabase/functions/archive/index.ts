@@ -245,10 +245,20 @@ async function verifyStoredVideo(objectName: string, contentType: string, maxVid
   if (!infoResponse.ok) throw new Error("Video belum ditemukan di penyimpanan.");
   const info = await infoResponse.json();
   const metadata = info.metadata ?? {};
-  const size = Number(metadata.size ?? metadata.contentLength);
-  const storedType = String(metadata.mimetype ?? info.contentType ?? "").toLowerCase();
-  if (!Number.isSafeInteger(size) || size <= 0 || size > maxVideoSize || storedType !== contentType) {
-    throw new Error(`Video yang diunggah tidak valid atau ukurannya melebihi ${maxVideoSize / (1024 * 1024)} MB.`);
+  const sizeValue = metadata.size ?? metadata.contentLength ?? info.size ?? info.contentLength;
+  const size = Number(sizeValue);
+  if (!Number.isSafeInteger(size) || size <= 0) {
+    throw new Error("Ukuran video di penyimpanan tidak dapat diverifikasi.");
+  }
+  if (size > maxVideoSize) {
+    throw new Error(`Ukuran video melebihi batas ${maxVideoSize / (1024 * 1024)} MB.`);
+  }
+
+  const storedType = String(
+    metadata.mimetype ?? metadata.contentType ?? info.mimetype ?? info.contentType ?? "",
+  ).split(";")[0].trim().toLowerCase();
+  if (storedType && storedType !== contentType) {
+    throw new Error("Format video di penyimpanan tidak sesuai dengan format yang dipilih.");
   }
 
   const sampleResponse = await fetch(`${baseUrl}/storage/v1/object/kenangan/${encodedName}`, {
