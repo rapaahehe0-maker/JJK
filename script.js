@@ -2,6 +2,8 @@ const menuToggle = document.querySelector('.menu-toggle');
 const navLinks = document.querySelector('.nav-links');
 const navOptions = document.querySelector('.nav-options');
 const privateSections = [...document.querySelectorAll('#arsip, #ruang-rahasia')];
+const mediaBunnyBundleUrl = new URL('mediabunny.min.mjs', document.currentScript?.src || window.location.href).href;
+let mediaBunnyModulePromise = null;
 
 function closeMenu() {
   if (!menuToggle || !navLinks) return;
@@ -438,7 +440,65 @@ function getVideoContentType(file, maxSize) {
   return contentType;
 }
 
+async function compressVideoWithWebCodecs(file, maxSize, reportProgress) {
+  if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return null;
+
+  mediaBunnyModulePromise ||= import(mediaBunnyBundleUrl);
+  const { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } = await mediaBunnyModulePromise;
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+
+  try {
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack) throw new Error('Video tidak memiliki jalur gambar yang dapat dikompres.');
+    const duration = await input.getDurationFromMetadata([videoTrack]) || await videoTrack.computeDuration();
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error('Durasi video tidak dapat dibaca untuk kompresi cepat.');
+    }
+
+    const targetSize = Math.floor(maxSize * 0.75);
+    const audioBitrate = 96_000;
+    const videoBitrate = Math.max(64_000, Math.floor((targetSize * 8) / duration - audioBitrate));
+    const target = new BufferTarget();
+    const output = new Output({
+      format: new Mp4OutputFormat({ fastStart: false }),
+      target,
+    });
+    const conversion = await Conversion.init({
+      input,
+      output,
+      tracks: 'primary',
+      video: { codec: 'avc', bitrate: videoBitrate, hardwareAcceleration: 'no-preference' },
+      audio: { codec: 'aac', bitrate: audioBitrate },
+      copy: false,
+    });
+    if (!conversion.isValid) throw new Error('Perangkat tidak mendukung codec video yang dibutuhkan untuk kompresi cepat.');
+
+    conversion.onProgress = (progress) => reportProgress(Math.min(99, Math.floor(progress * 100)), 'fast');
+    await conversion.execute();
+    if (!target.buffer) throw new Error('Browser tidak menghasilkan file video terkompresi.');
+
+    const result = new Blob([target.buffer], { type: 'video/mp4' });
+    if (result.size > maxSize) {
+      throw new Error('Hasil kompresi cepat masih terlalu besar untuk batas penyimpanan.');
+    }
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    reportProgress(100, 'fast');
+    return new File([result], `${baseName}-compressed.mp4`, { type: 'video/mp4' });
+  } finally {
+    input.dispose();
+  }
+}
+
 async function compressVideoForUpload(file, maxSize, reportProgress) {
+  try {
+    const compressed = await compressVideoWithWebCodecs(file, maxSize, reportProgress);
+    if (compressed) return compressed;
+    reportProgress(0, 'fallback');
+  } catch (error) {
+    console.warn('Kompresi WebCodecs tidak tersedia; beralih ke metode kompatibel.', error);
+    reportProgress(0, 'fallback');
+  }
+
   const video = document.createElement('video');
   const objectUrl = URL.createObjectURL(file);
   let stream = null;
@@ -514,7 +574,7 @@ async function compressVideoForUpload(file, maxSize, reportProgress) {
         resolve(new Blob(chunks, { type: recorder.mimeType || mimeType }));
       }, { once: true });
       video.addEventListener('timeupdate', () => {
-        reportProgress(Math.min(99, Math.floor((video.currentTime / video.duration) * 100)));
+        reportProgress(Math.min(99, Math.floor((video.currentTime / video.duration) * 100)), 'fallback');
       });
       video.addEventListener('ended', () => {
         if (recorder.state !== 'inactive') recorder.stop();
@@ -530,7 +590,7 @@ async function compressVideoForUpload(file, maxSize, reportProgress) {
     const outputType = result.type.split(';')[0].trim().toLowerCase();
     const outputExtension = outputType === 'video/webm' ? 'webm' : 'mp4';
     const baseName = file.name.replace(/\.[^.]+$/, '');
-    reportProgress(100);
+    reportProgress(100, 'fallback');
     return new File([result], `${baseName}-compressed.${outputExtension}`, { type: outputType });
   } finally {
     video.pause();
@@ -663,7 +723,11 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
         const compressedVideo = await compressVideoForUpload(
           selectedVideo,
           ui.maxVideoSize,
-          (percent) => ui.status(`Mengompres video dalam satu proses (${percent}%)…`),
+          (percent, mode) => ui.status(
+            mode === 'fallback'
+              ? 'Mode cepat tidak tersedia; beralih ke kompresi kompatibel yang lebih lama…'
+              : `Mengompres video dengan mode cepat (${percent}%)…`,
+          ),
         );
         selectedVideo = compressedVideo;
         selection.textContent = `${originalName} · dikompres menjadi ${(compressedVideo.size / (1024 * 1024)).toFixed(1)} MB`;
