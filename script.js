@@ -451,6 +451,7 @@ async function compressVideoWithWebCodecs(file, maxSize, reportProgress) {
     const videoTrack = await input.getPrimaryVideoTrack();
     if (!videoTrack) throw new Error('Video tidak memiliki jalur gambar yang dapat dikompres.');
     const duration = await input.getDurationFromMetadata([videoTrack]) || await videoTrack.computeDuration();
+    const sourceHeight = await videoTrack.getDisplayHeight();
     if (!Number.isFinite(duration) || duration <= 0) {
       throw new Error('Durasi video tidak dapat dibaca untuk kompresi cepat.');
     }
@@ -467,9 +468,13 @@ async function compressVideoWithWebCodecs(file, maxSize, reportProgress) {
       input,
       output,
       tracks: 'primary',
-      video: { codec: 'avc', bitrate: videoBitrate, hardwareAcceleration: 'no-preference' },
+      video: {
+        codec: 'avc',
+        bitrate: videoBitrate,
+        ...(sourceHeight > 720 ? { height: 720, frameRate: 24 } : {}),
+        hardwareAcceleration: 'no-preference',
+      },
       audio: { codec: 'aac', bitrate: audioBitrate },
-      copy: false,
     });
     if (!conversion.isValid) throw new Error('Perangkat tidak mendukung codec video yang dibutuhkan untuk kompresi cepat.');
 
