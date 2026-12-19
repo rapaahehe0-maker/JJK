@@ -126,8 +126,6 @@ let archiveVideos = [];
 let secretRoomVideos = [];
 let secretRoomStories = [];
 const maxArchivePhotos = 20;
-const maxArchiveVideos = 5;
-
 function setArchiveStatus(message, state = 'info') {
   if (archiveStatus) {
     archiveStatus.textContent = message;
@@ -239,11 +237,13 @@ const secretRoomPhotoUi = {
 };
 const archiveVideoUi = {
   list: archiveVideoList, count: archiveVideoCount, empty: archiveVideoEmpty, form: archiveVideoForm,
+  maxVideos: 2,
   deleteAction: 'video_delete', refresh: refreshArchive, status: setArchiveStatus,
   getSession: () => archiveSession, getVideos: () => archiveVideos, setVideos: (videos) => { archiveVideos = videos; },
 };
 const secretRoomVideoUi = {
   list: secretRoomVideoList, count: secretRoomVideoCount, empty: secretRoomVideoEmpty, form: secretRoomVideoForm,
+  maxVideos: 5,
   deleteAction: 'secret_room_video_delete', refresh: refreshSecretRoom, status: setSecretRoomStatus,
   getSession: () => secretRoomSession, getVideos: () => secretRoomVideos, setVideos: (videos) => { secretRoomVideos = videos; },
 };
@@ -294,7 +294,7 @@ function renderVideos(videos, ui = archiveVideoUi) {
   if (!ui.list || !ui.empty || !ui.count || !ui.form) return;
   ui.setVideos(videos);
   ui.list.replaceChildren();
-  ui.count.textContent = `${videos.length}/${maxArchiveVideos}`;
+  ui.count.textContent = `${videos.length}/${ui.maxVideos}`;
   ui.empty.hidden = videos.length > 0;
   videos.forEach((video) => {
     const figure = document.createElement('figure');
@@ -326,9 +326,13 @@ function renderVideos(videos, ui = archiveVideoUi) {
     figure.append(player, caption, remove);
     ui.list.append(figure);
   });
-  const isFull = videos.length >= maxArchiveVideos;
+  const isFull = videos.length >= ui.maxVideos;
   ui.form.dataset.full = String(isFull);
-  ui.form.querySelectorAll('input, button[type="submit"], .video-picker-trigger').forEach((control) => { control.disabled = isFull; });
+  ui.form.querySelectorAll('input, button[type="submit"]').forEach((control) => { control.disabled = isFull; });
+  ui.form.querySelectorAll('.video-picker-trigger').forEach((picker) => {
+    if (picker instanceof HTMLButtonElement) picker.disabled = isFull;
+    else picker.setAttribute('aria-disabled', String(isFull));
+  });
 }
 
 function clearPrivateVideoList(list) {
@@ -473,6 +477,7 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
   if (!fileInputs.length || !captionInput || !selection || !form) return;
   let selectedVideo = null;
   pickers.forEach((picker) => {
+    if (picker instanceof HTMLLabelElement) return;
     picker.addEventListener('click', () => {
       const input = fileInputs.find((fileInput) => fileInput.id === picker.dataset.fileInput);
       if (input && !input.disabled) input.click();
@@ -535,7 +540,7 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
     } catch (error) {
       ui.status(error.message || 'Unggah video gagal.', 'error');
     } finally {
-      submit.disabled = ui.getVideos().length >= maxArchiveVideos;
+      submit.disabled = ui.getVideos().length >= ui.maxVideos;
     }
   });
 }
