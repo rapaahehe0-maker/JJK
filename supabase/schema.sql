@@ -1,4 +1,4 @@
--- Jalankan sekali di Supabase Dashboard > SQL Editor.
+-- Jalankan di Supabase Dashboard > SQL Editor; dapat dijalankan ulang untuk memperbarui skema dan batas bucket.
 -- Semua akses arsip melewati Edge Function; tabel dan bucket tidak dibuka ke anon.
 create table if not exists public.archive_stories (
   id uuid primary key default gen_random_uuid(),
@@ -25,8 +25,10 @@ create table if not exists public.archive_videos (
   object_name text not null unique,
   caption text not null default '' check (char_length(caption) <= 200),
   content_type text not null check (content_type in ('video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp')),
+  upload_expires_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table public.archive_videos add column if not exists upload_expires_at timestamptz;
 alter table public.archive_videos enable row level security;
 revoke all on public.archive_videos from anon, authenticated;
 grant all on public.archive_videos to service_role;
@@ -55,18 +57,37 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtext('archive_videos_limit')::bigint);
+  delete from public.archive_videos where upload_expires_at <= now();
   if (select count(*) from public.archive_videos) >= 2 then
     raise exception 'Arsip sudah mencapai batas maksimal 2 video.';
   end if;
 
-  insert into public.archive_videos (id, object_name, caption, content_type)
-  values (video_id, video_id::text || '.' || extension_value, caption_value, p_content_type);
+  insert into public.archive_videos (id, object_name, caption, content_type, upload_expires_at)
+  values (video_id, video_id::text || '.' || extension_value, caption_value, p_content_type, now() + interval '2 hours');
 
   return query select video_id, video_id::text || '.' || extension_value;
 end;
 $$;
 revoke all on function public.archive_reserve_video(text, text) from public, anon, authenticated;
 grant execute on function public.archive_reserve_video(text, text) to service_role;
+
+create or replace function public.archive_confirm_video_upload(p_video_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.archive_videos
+  set upload_expires_at = null
+  where id = p_video_id and upload_expires_at > now();
+  if not found then
+    raise exception 'Upload video tidak ditemukan atau sudah kedaluwarsa.';
+  end if;
+end;
+$$;
+revoke all on function public.archive_confirm_video_upload(uuid) from public, anon, authenticated;
+grant execute on function public.archive_confirm_video_upload(uuid) to service_role;
 
 create table if not exists public.secret_rooms (
   id uuid primary key default gen_random_uuid(),
@@ -107,8 +128,10 @@ create table if not exists public.secret_room_videos (
   object_name text not null unique,
   caption text not null default '' check (char_length(caption) <= 200),
   content_type text not null check (content_type in ('video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp')),
+  upload_expires_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table public.secret_room_videos add column if not exists upload_expires_at timestamptz;
 alter table public.secret_room_videos enable row level security;
 revoke all on public.secret_room_videos from anon, authenticated;
 grant all on public.secret_room_videos to service_role;
@@ -140,18 +163,39 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtext('secret_room_videos:' || p_room_id::text)::bigint);
+  delete from public.secret_room_videos
+  where room_id = p_room_id and upload_expires_at <= now();
   if (select count(*) from public.secret_room_videos where room_id = p_room_id) >= 5 then
     raise exception 'Ruang ini sudah mencapai batas maksimal 5 video.';
   end if;
 
-  insert into public.secret_room_videos (id, room_id, object_name, caption, content_type)
-  values (video_id, p_room_id, video_id::text || '.' || extension_value, caption_value, p_content_type);
+  insert into public.secret_room_videos (id, room_id, object_name, caption, content_type, upload_expires_at)
+  values (video_id, p_room_id, video_id::text || '.' || extension_value, caption_value, p_content_type, now() + interval '2 hours');
 
   return query select video_id, video_id::text || '.' || extension_value;
 end;
 $$;
 revoke all on function public.archive_reserve_secret_room_video(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.archive_reserve_secret_room_video(uuid, text, text) to service_role;
+
+create or replace function public.archive_confirm_secret_room_video_upload(p_video_id uuid, p_room_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('secret_room_videos:' || p_room_id::text)::bigint);
+  update public.secret_room_videos
+  set upload_expires_at = null
+  where id = p_video_id and room_id = p_room_id and upload_expires_at > now();
+  if not found then
+    raise exception 'Upload video tidak ditemukan atau sudah kedaluwarsa.';
+  end if;
+end;
+$$;
+revoke all on function public.archive_confirm_secret_room_video_upload(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.archive_confirm_secret_room_video_upload(uuid, uuid) to service_role;
 
 create or replace function public.archive_reserve_secret_room_photo(p_room_id uuid, p_caption text)
 returns table (id uuid, object_name text)
@@ -272,9 +316,9 @@ grant execute on function public.archive_record_pin_failure(text) to service_rol
 grant execute on function public.archive_clear_pin_failures(text) to service_role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('kenangan', 'kenangan', false, 20971520, array['image/jpeg', 'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp'])
+values ('kenangan', 'kenangan', false, 52428800, array['image/jpeg', 'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp'])
 on conflict (id) do update
-set public = false, file_size_limit = 20971520, allowed_mime_types = array['image/jpeg', 'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp'];
+set public = false, file_size_limit = 52428800, allowed_mime_types = array['image/jpeg', 'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp'];
 
 insert into public.archive_photos (object_name)
 select 'kelulusan-smp.jpg'
