@@ -238,12 +238,14 @@ const secretRoomPhotoUi = {
 const archiveVideoUi = {
   list: archiveVideoList, count: archiveVideoCount, empty: archiveVideoEmpty, form: archiveVideoForm,
   maxVideos: 2,
+  maxVideoSize: 50 * 1024 * 1024,
   deleteAction: 'video_delete', refresh: refreshArchive, status: setArchiveStatus,
   getSession: () => archiveSession, getVideos: () => archiveVideos, setVideos: (videos) => { archiveVideos = videos; },
 };
 const secretRoomVideoUi = {
   list: secretRoomVideoList, count: secretRoomVideoCount, empty: secretRoomVideoEmpty, form: secretRoomVideoForm,
   maxVideos: 5,
+  maxVideoSize: 20 * 1024 * 1024,
   deleteAction: 'secret_room_video_delete', refresh: refreshSecretRoom, status: setSecretRoomStatus,
   getSession: () => secretRoomSession, getVideos: () => secretRoomVideos, setVideos: (videos) => { secretRoomVideos = videos; },
 };
@@ -420,7 +422,7 @@ function isImageFile(file) {
   return file.type.startsWith('image/') || /\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i.test(file.name);
 }
 
-function getVideoContentType(file) {
+function getVideoContentType(file, maxSize) {
   const allowedTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp']);
   const inferredTypes = {
     mp4: 'video/mp4',
@@ -432,8 +434,41 @@ function getVideoContentType(file) {
   const extension = file.name.split('.').pop()?.toLowerCase();
   const contentType = allowedTypes.has(file.type) ? file.type : inferredTypes[extension];
   if (!contentType) throw new Error('Pilih video MP4, WebM, MOV, atau 3GP.');
-  if (file.size > 20 * 1024 * 1024) throw new Error('Ukuran video maksimal 20 MB.');
+  if (file.size > maxSize) throw new Error(`Ukuran video maksimal ${(maxSize / (1024 * 1024)).toFixed(0)} MB.`);
   return contentType;
+}
+
+function uploadSignedVideo(file, contentType, upload, onProgress) {
+  const { url, anonKey } = getArchiveConfig();
+  const endpoint = `${url}/storage/v1/object/upload/sign/kenangan/${encodeURIComponent(upload.objectName)}?token=${encodeURIComponent(upload.token)}`;
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', endpoint);
+    request.setRequestHeader('apikey', anonKey);
+    request.setRequestHeader('Authorization', `Bearer ${anonKey}`);
+    request.setRequestHeader('Content-Type', contentType);
+    request.setRequestHeader('x-upsert', 'false');
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    });
+    request.addEventListener('load', () => {
+      if (request.status >= 200 && request.status < 300) {
+        resolve();
+        return;
+      }
+      let detail = '';
+      try {
+        const body = JSON.parse(request.responseText);
+        if (typeof body.message === 'string') detail = ` ${body.message}`;
+      } catch {
+        // Use the HTTP status when Storage does not return JSON.
+      }
+      reject(new Error(`Upload video ke penyimpanan gagal (HTTP ${request.status}).${detail}`));
+    });
+    request.addEventListener('error', () => reject(new Error('Koneksi terputus saat mengunggah video ke penyimpanan.')));
+    request.addEventListener('abort', () => reject(new Error('Upload video dibatalkan.')));
+    request.send(file);
+  });
 }
 
 async function preparePhoto(file) {
@@ -496,7 +531,7 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
       return;
     }
     try {
-      getVideoContentType(file);
+      getVideoContentType(file, ui.maxVideoSize);
       selectedVideo = file;
       fileInputs.filter((otherInput) => otherInput !== input).forEach((otherInput) => { otherInput.value = ''; });
       selection.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -517,17 +552,29 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
     }
     const submit = form.querySelector('button[type="submit"]');
     submit.disabled = true;
-    ui.status('Mengunggah video…');
+    ui.status('Menyiapkan upload video…');
+    let reservationId = null;
     try {
-      const contentType = getVideoContentType(selectedVideo);
-      const video = selectedVideo.type === contentType
-        ? selectedVideo
-        : new Blob([selectedVideo], { type: contentType });
-      const result = await callArchive(
+      const contentType = getVideoContentType(selectedVideo, ui.maxVideoSize);
+      const prepared = await callArchive(
         action,
-        { video, caption: captionInput.value.trim() },
+        { contentType, size: selectedVideo.size, caption: captionInput.value.trim() },
         ui.getSession(),
       );
+      reservationId = prepared.upload?.id;
+      if (!reservationId || !prepared.upload?.objectName || !prepared.upload?.token) {
+        throw new Error('Layanan arsip tidak menyiapkan tautan upload yang valid.');
+      }
+      await uploadSignedVideo(selectedVideo, contentType, prepared.upload, (percent) => {
+        ui.status(`Mengunggah video langsung ke penyimpanan (${percent}%)…`);
+      });
+      ui.status('Memeriksa video yang diunggah…');
+      const result = await callArchive(
+        `${action}_complete`,
+        { id: reservationId },
+        ui.getSession(),
+      );
+      reservationId = null;
       form.reset();
       selectedVideo = null;
       selection.hidden = true;
@@ -538,7 +585,16 @@ function setupVideoUpload({ inputs, pickers, captionInput, selection, form, ui, 
       }
       ui.status('Video berhasil disimpan.', 'success');
     } catch (error) {
-      ui.status(error.message || 'Unggah video gagal.', 'error');
+      let message = error.message || 'Unggah video gagal.';
+      if (reservationId) {
+        try {
+          await callArchive(`${action}_abort`, { id: reservationId }, ui.getSession());
+        } catch (cleanupError) {
+          console.error('Video upload cleanup failed', cleanupError);
+          message += ' Reservasi upload gagal dibersihkan; coba muat ulang arsip sebelum mencoba lagi.';
+        }
+      }
+      ui.status(message, 'error');
     } finally {
       submit.disabled = ui.getVideos().length >= ui.maxVideos;
     }
