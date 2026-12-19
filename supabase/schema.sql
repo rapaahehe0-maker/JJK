@@ -55,8 +55,8 @@ begin
   end if;
 
   perform pg_advisory_xact_lock(hashtext('archive_videos_limit')::bigint);
-  if (select count(*) from public.archive_videos) >= 5 then
-    raise exception 'Arsip sudah mencapai batas maksimal 5 video.';
+  if (select count(*) from public.archive_videos) >= 2 then
+    raise exception 'Arsip sudah mencapai batas maksimal 2 video.';
   end if;
 
   insert into public.archive_videos (id, object_name, caption, content_type)
