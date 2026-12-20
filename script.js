@@ -63,6 +63,7 @@ const archiveLock = document.querySelector('#archive-lock');
 const storyForm = document.querySelector('#story-form');
 const storyTitle = document.querySelector('#story-title');
 const storyBody = document.querySelector('#story-body');
+const storyTheme = document.querySelector('#story-theme');
 const storyList = document.querySelector('#story-list');
 const photoUploadForm = document.querySelector('#photo-upload-form');
 const photoInput = document.querySelector('#private-photo-file');
@@ -127,7 +128,7 @@ let archiveVideos = [];
 let secretRoomVideos = [];
 let secretRoomStories = [];
 const maxArchivePhotos = 20;
-const secretStoryThemes = new Set(['aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial']);
+const storyThemes = new Set(['cerpen', 'aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial']);
 function setArchiveStatus(message, state = 'info') {
   if (archiveStatus) {
     archiveStatus.textContent = message;
@@ -201,9 +202,10 @@ function renderStories(stories, target = storyList, deleteAction = 'delete', ref
   stories.forEach((story) => {
     const article = document.createElement('article');
     article.className = 'story-entry';
-    if (target === secretRoomStoryList) {
-      const theme = secretStoryThemes.has(story.theme) ? story.theme : 'aurora';
-      article.classList.add('secret-story-card', `secret-story-card--${theme}`);
+    if (target === secretRoomStoryList || target === storyList) {
+      const theme = storyThemes.has(story.theme) ? story.theme : (target === storyList ? 'cerpen' : 'aurora');
+      article.classList.add(target === storyList ? 'archive-story-card' : 'secret-story-card');
+      article.classList.add(`${target === storyList ? 'archive-story-card' : 'secret-story-card'}--${theme}`);
     }
     const title = document.createElement('h5');
     title.textContent = story.title;
@@ -742,7 +744,7 @@ setupVideoUpload({
   action: 'video_upload',
 });
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyTheme && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -774,7 +776,7 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     submit.disabled = true;
     setArchiveStatus('Menyimpan cerita…');
     try {
-      await callArchive('create', { title: storyTitle.value, body: storyBody.value });
+      await callArchive('create', { title: storyTitle.value, body: storyBody.value, theme: storyTheme.value });
       storyForm.reset();
       await refreshArchive();
       setArchiveStatus('Cerita berhasil disimpan.', 'success');

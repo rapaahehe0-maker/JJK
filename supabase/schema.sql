@@ -6,6 +6,13 @@ create table if not exists public.archive_stories (
   body text not null check (char_length(body) between 1 and 5000),
   created_at timestamptz not null default now()
 );
+alter table public.archive_stories
+  add column if not exists theme text not null default 'cerpen';
+alter table public.archive_stories
+  drop constraint if exists archive_stories_theme_check;
+alter table public.archive_stories
+  add constraint archive_stories_theme_check
+  check (theme in ('cerpen', 'aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial'));
 alter table public.archive_stories enable row level security;
 revoke all on public.archive_stories from anon, authenticated;
 grant all on public.archive_stories to service_role;
@@ -108,8 +115,12 @@ create table if not exists public.secret_room_stories (
   created_at timestamptz not null default now()
 );
 alter table public.secret_room_stories
-  add column if not exists theme text not null default 'aurora'
-  check (theme in ('aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial'));
+  add column if not exists theme text not null default 'aurora';
+alter table public.secret_room_stories
+  drop constraint if exists secret_room_stories_theme_check;
+alter table public.secret_room_stories
+  add constraint secret_room_stories_theme_check
+  check (theme in ('cerpen', 'aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial'));
 alter table public.secret_room_stories enable row level security;
 revoke all on public.secret_room_stories from anon, authenticated;
 grant all on public.secret_room_stories to service_role;

@@ -17,7 +17,7 @@ const maxFunctionRequestSize = 10 * 1024 * 1024;
 const allowedVideoTypes = new Set(["video/mp4", "video/webm", "video/quicktime", "video/3gpp"]);
 const maxVideoCompressionInputSize = 150 * 1024 * 1024;
 const allowedStoryThemes = new Set([
-  "aurora", "sunset", "sakura", "ocean", "lavender",
+  "cerpen", "aurora", "sunset", "sakura", "ocean", "lavender",
   "emerald", "golden", "rose", "midnight", "celestial",
 ]);
 
@@ -670,7 +670,7 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
     case "video_compress_token":
       return response({ token: await makeVideoCompressionToken(maxArchiveVideoSize) });
     case "list": {
-      const stories = await rest("archive_stories?select=id,title,body,created_at&order=created_at.desc");
+      const stories = await rest("archive_stories?select=id,title,body,theme,created_at&order=created_at.desc");
       const photos = await rest("archive_photos?select=id,object_name,caption,created_at&order=created_at.desc");
       const videos = await rest("archive_videos?upload_expires_at=is.null&select=id,object_name,caption,content_type,created_at&order=created_at.desc");
       const signedPhotos = await Promise.all(photos.map(async (photo: {
@@ -691,13 +691,15 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
     case "create": {
       const title = typeof body.title === "string" ? body.title.trim() : "";
       const story = typeof body.body === "string" ? body.body.trim() : "";
+      const theme = typeof body.theme === "string" ? body.theme : "";
       if (!title || title.length > 100 || !story || story.length > 5000) {
         return response({ error: "Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter." }, 400);
       }
-      const rows = await rest("archive_stories?select=id,title,body,created_at", {
+      if (!allowedStoryThemes.has(theme)) return response({ error: "Tema cerita tidak valid." }, 400);
+      const rows = await rest("archive_stories?select=id,title,body,theme,created_at", {
         method: "POST",
         headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ title, body: story }),
+        body: JSON.stringify({ title, body: story, theme }),
       });
       return response({ story: rows[0] }, 201);
     }
