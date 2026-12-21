@@ -20,12 +20,14 @@ const allowedStoryThemes = new Set([
   "cerpen", "aurora", "sunset", "sakura", "ocean", "lavender",
   "emerald", "golden", "rose", "midnight", "celestial",
 ]);
-const allowedPortfolioVisitors = new Set(
-  (Deno.env.get("PORTFOLIO_ALLOWED_NAMES") ?? "")
-    .split(",")
-    .map((name) => name.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " "))
-    .filter(Boolean),
-);
+const allowedPortfolioVisitors = new Map([
+  ["rapa syahreza", "2009-02-09"],
+  ["virnie media", "2007-06-10"],
+  ["ayu safitri", "1994-07-03"],
+  ["ines septiani", "1998-12-16"],
+  ["clara guspita", "2009-08-15"],
+  ["suryani", "1981-11-10"],
+]);
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -123,6 +125,14 @@ function getPortfolioVisitorName(value: unknown) {
     throw new Error("Masukkan nama lengkap yang valid.");
   }
   return name;
+}
+
+function getPortfolioVisitorBirthdate(value: unknown) {
+  const birthdate = typeof value === "string" ? value.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthdate)) {
+    throw new Error("Pilih tanggal lahir yang valid.");
+  }
+  return birthdate;
 }
 
 async function deriveRoomPinHash(pin: string, salt: Uint8Array) {
@@ -704,14 +714,13 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
 }
 
 async function handlePortfolioUnlock(request: Request, body: Record<string, unknown>) {
-  if (!allowedPortfolioVisitors.size) {
-    return response({ error: "Verifikasi portofolio belum dikonfigurasi di Supabase." }, 503);
-  }
   let visitorName: string;
+  let visitorBirthdate: string;
   try {
     visitorName = getPortfolioVisitorName(body.name);
+    visitorBirthdate = getPortfolioVisitorBirthdate(body.birthdate);
   } catch (error) {
-    return response({ error: error instanceof Error ? error.message : "Nama tidak valid." }, 400);
+    return response({ error: error instanceof Error ? error.message : "Nama atau tanggal lahir tidak valid." }, 400);
   }
 
   const ipHash = await getIpHash(request);
@@ -721,7 +730,7 @@ async function handlePortfolioUnlock(request: Request, body: Record<string, unkn
   });
   if (blocked === true) return response({ error: "Terlalu banyak percobaan. Coba lagi setelah 15 menit." }, 429);
 
-  if (!allowedPortfolioVisitors.has(visitorName)) {
+  if (allowedPortfolioVisitors.get(visitorName) !== visitorBirthdate) {
     await rest("rpc/archive_record_pin_failure", {
       method: "POST",
       body: JSON.stringify({ p_ip_hash: ipHash }),

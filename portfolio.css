@@ -3,6 +3,9 @@
 .profile-access>div>p{max-width:380px;color:#a4a9b7;font-size:12px;line-height:1.8}
 .profile-access .archive-unlock{display:grid;gap:10px}
 .profile-access .archive-unlock>button{justify-self:start}
+.profile-login-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.profile-login-grid>div{display:grid;gap:6px}
+.profile-login-grid input{width:100%;min-width:0}
 .profile-content{margin-top:24px;padding:clamp(16px,3vw,28px);border:1px solid rgba(168,139,255,.25);border-radius:14px;background:linear-gradient(145deg,rgba(168,139,255,.06),rgba(16,19,29,.94) 45%,rgba(16,19,29,.8))}
 .profile-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .profile-toolbar .archive-overline{font-size:9px}
@@ -41,5 +44,5 @@
 .profile-content .archive-story-card--midnight::before{background:linear-gradient(135deg,#10192f,#18284c 58%,#342a56)}
 .profile-content .archive-story-card--celestial::before{background:linear-gradient(135deg,#201b46,#38275e 58%,#56335f)}
 .profile-content .archive-story-card--cerpen h5,.profile-content .archive-story-card--cerpen p{color:#60442f}
-@media(max-width:760px){.profile-access{grid-template-columns:1fr;gap:16px}.profile-card{grid-template-columns:minmax(130px,.7fr) 1.3fr;gap:18px}.profile-portrait{min-height:230px}.profile-sharing{grid-template-columns:1fr}}
+@media(max-width:760px){.profile-access{grid-template-columns:1fr;gap:16px}.profile-card{grid-template-columns:minmax(130px,.7fr) 1.3fr;gap:18px}.profile-portrait{min-height:230px}.profile-sharing{grid-template-columns:1fr}.profile-login-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.profile-section{padding-top:58px}.profile-card{grid-template-columns:1fr}.profile-portrait{min-height:340px;max-height:420px}.profile-bio dl{grid-template-columns:1fr}.profile-content{padding:13px}.profile-sharing>section{padding:13px}.profile-toolbar{align-items:flex-start;flex-direction:column}}

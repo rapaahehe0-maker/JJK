@@ -123,6 +123,7 @@ const secretRoomVideoSelection = document.querySelector('#secret-room-video-sele
 const profileAccess = document.querySelector('#profile-access');
 const profileAccessForm = document.querySelector('#profile-access-form');
 const profileVisitorName = document.querySelector('#profile-visitor-name');
+const profileVisitorBirthdate = document.querySelector('#profile-visitor-birthdate');
 const profileStatus = document.querySelector('#profile-status');
 const profileActiveStatus = document.querySelector('#profile-active-status');
 const profileContent = document.querySelector('#profile-content');
@@ -803,7 +804,7 @@ setupVideoUpload({
   action: 'video_upload',
 });
 
-if (profileAccessForm && profileVisitorName && profileAccess && profileContent && profileLock
+if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profileAccess && profileContent && profileLock
   && profileStoryForm && profileStoryTitle && profileStoryBody && profileStoryTheme && profileStoryCount && profileStoryList
   && profileVideoForm && profileVideoInput && profileVideoCaption && profileVideoSelection) {
   profileAccessForm.addEventListener('submit', async (event) => {
@@ -812,7 +813,10 @@ if (profileAccessForm && profileVisitorName && profileAccess && profileContent &
     submit.disabled = true;
     setProfileStatus('Memverifikasi nama…');
     try {
-      const result = await callArchive('portfolio_unlock', { name: profileVisitorName.value }, null);
+      const result = await callArchive('portfolio_unlock', {
+        name: profileVisitorName.value,
+        birthdate: profileVisitorBirthdate.value,
+      }, null);
       profileSession = result.session;
       await refreshProfile();
       profileAccess.hidden = true;
@@ -860,6 +864,7 @@ if (profileAccessForm && profileVisitorName && profileAccess && profileContent &
     profileStoryForm.reset();
     profileVideoForm.reset();
     profileVisitorName.value = '';
+    profileVisitorBirthdate.value = '';
     profileContent.hidden = true;
     profileAccess.hidden = false;
     setProfileStatus('Portofolio terkunci. Masukkan nama untuk membukanya.');

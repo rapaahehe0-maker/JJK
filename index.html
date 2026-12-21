@@ -75,8 +75,16 @@
           <div><h2 class="section-title">Kenali saya<br /><span class="muted-title">lebih dekat.</span></h2><p>Masukkan nama yang sudah terdaftar untuk membuka portofolio dan berbagi cerita.</p></div>
           <form class="archive-unlock" id="profile-access-form">
             <div class="archive-lock-icon" aria-hidden="true">⌑</div>
-            <label for="profile-visitor-name">Nama terdaftar</label>
-            <input id="profile-visitor-name" name="name" type="text" maxlength="60" autocomplete="name" placeholder="Masukkan nama lengkap" required />
+            <div class="profile-login-grid">
+              <div>
+                <label for="profile-visitor-name">Nama terdaftar</label>
+                <input id="profile-visitor-name" name="name" type="text" maxlength="60" autocomplete="name" placeholder="Masukkan nama lengkap" required />
+              </div>
+              <div>
+                <label for="profile-visitor-birthdate">Tempat tanggal lahir</label>
+                <input id="profile-visitor-birthdate" name="birthdate" type="date" required />
+              </div>
+            </div>
             <button class="button button-primary" type="submit">Verifikasi nama <span aria-hidden="true">→</span></button>
             <p class="archive-status" id="profile-status" role="status" aria-live="polite">Akses hanya untuk nama yang diizinkan.</p>
           </form>
