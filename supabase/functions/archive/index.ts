@@ -101,16 +101,18 @@ async function isValidSession(token: string) {
   return constantTimeEqual(encoder.encode(expected), encoder.encode(parts[2]));
 }
 
-function getRoomPassword(value: unknown) {
-  const password = typeof value === "string" ? value.trim() : "";
-  if (password.length < 12 || password.length > 128) {
-    throw new Error("Sandi ruang rahasia harus 12–128 karakter.");
+function getRoomCredentials(roomNameValue: unknown, pinValue: unknown) {
+  const roomName = typeof roomNameValue === "string" ? roomNameValue.trim().normalize("NFKC") : "";
+  const pin = typeof pinValue === "string" ? pinValue.trim() : "";
+  if (!roomName || Array.from(roomName).length > 60 || /[\u0000-\u001f\u007f]/.test(roomName)) {
+    throw new Error("Nama ruang wajib diisi dan maksimal 60 karakter.");
   }
-  return password;
+  if (!/^\d{6}$/.test(pin)) throw new Error("PIN ruang harus terdiri dari 6 digit.");
+  return { roomName, normalizedName: roomName.toLowerCase().replace(/\s+/g, " "), pin };
 }
 
-async function deriveRoomPasswordHash(password: string, salt: Uint8Array) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+async function deriveRoomPinHash(pin: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(pin), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", salt, iterations: 310_000, hash: "SHA-256" },
     key,
@@ -434,17 +436,18 @@ async function unlock(request: Request, body: Record<string, unknown>) {
 
 async function handleSecretRoom(request: Request, body: Record<string, unknown>) {
   if (body.action === "secret_room_create") {
-    let password: string;
+    let credentials: ReturnType<typeof getRoomCredentials>;
     try {
-      password = getRoomPassword(body.password);
+      credentials = getRoomCredentials(body.roomName, body.pin);
     } catch (error) {
-      return response({ error: error instanceof Error ? error.message : "Sandi tidak valid." }, 400);
+      return response({ error: error instanceof Error ? error.message : "Nama ruang atau PIN tidak valid." }, 400);
     }
 
-    const passwordKey = await hmac(`secret-room-password:${password}`);
+    const identity = JSON.stringify([credentials.normalizedName, credentials.pin]);
+    const passwordKey = await hmac(`secret-room-identity:${identity}`);
     const existing = await rest(`secret_rooms?password_key=eq.${encodeURIComponent(passwordKey)}&select=id`);
     if (existing.length) {
-      return response({ error: "Ruang dengan sandi ini sudah ada. Gunakan Buka Ruang untuk masuk." }, 409);
+      return response({ error: "Ruang dengan nama dan PIN tersebut sudah ada. Gunakan Buka ruang untuk masuk." }, 409);
     }
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -456,12 +459,13 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
         body: JSON.stringify({
           password_key: passwordKey,
           password_salt: bytesToBase64Url(salt),
-          password_hash: await deriveRoomPasswordHash(password, salt),
+          password_hash: await deriveRoomPinHash(credentials.pin, salt),
+          room_name: credentials.roomName,
         }),
       });
     } catch (error) {
       if (error instanceof Error && error.message.includes("duplicate key")) {
-        return response({ error: "Ruang dengan sandi ini sudah ada. Gunakan Buka Ruang untuk masuk." }, 409);
+        return response({ error: "Ruang dengan nama dan PIN tersebut sudah ada. Gunakan Buka ruang untuk masuk." }, 409);
       }
       throw error;
     }
@@ -471,11 +475,11 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
   }
 
   if (body.action === "secret_room_unlock") {
-    let password: string;
+    let credentials: ReturnType<typeof getRoomCredentials>;
     try {
-      password = getRoomPassword(body.password);
+      credentials = getRoomCredentials(body.roomName, body.pin);
     } catch (error) {
-      return response({ error: error instanceof Error ? error.message : "Sandi tidak valid." }, 400);
+      return response({ error: error instanceof Error ? error.message : "Nama ruang atau PIN tidak valid." }, 400);
     }
 
     const ipHash = await getIpHash(request);
@@ -485,13 +489,14 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
     });
     if (blocked === true) return response({ error: "Terlalu banyak percobaan. Coba lagi setelah 15 menit." }, 429);
 
-    const passwordKey = await hmac(`secret-room-password:${password}`);
+    const identity = JSON.stringify([credentials.normalizedName, credentials.pin]);
+    const passwordKey = await hmac(`secret-room-identity:${identity}`);
     const rows = await rest(
       `secret_rooms?password_key=eq.${encodeURIComponent(passwordKey)}&select=id,password_salt,password_hash`,
     );
     const room = rows[0] as { id: string; password_salt: string; password_hash: string } | undefined;
-    const derivedHash = await deriveRoomPasswordHash(
-      password,
+    const derivedHash = await deriveRoomPinHash(
+      credentials.pin,
       room ? decodeBase64Url(room.password_salt) : new Uint8Array(16),
     );
     const matches = Boolean(room && constantTimeEqual(encoder.encode(derivedHash), encoder.encode(room.password_hash)));

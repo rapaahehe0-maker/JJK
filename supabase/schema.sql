@@ -101,8 +101,15 @@ create table if not exists public.secret_rooms (
   password_key text not null unique,
   password_salt text not null,
   password_hash text not null,
+  room_name text,
   created_at timestamptz not null default now()
 );
+alter table public.secret_rooms add column if not exists room_name text;
+alter table public.secret_rooms
+  drop constraint if exists secret_rooms_room_name_check;
+alter table public.secret_rooms
+  add constraint secret_rooms_room_name_check
+  check (room_name is null or char_length(trim(room_name)) between 1 and 60);
 alter table public.secret_rooms enable row level security;
 revoke all on public.secret_rooms from anon, authenticated;
 grant all on public.secret_rooms to service_role;

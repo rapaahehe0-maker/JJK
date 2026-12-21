@@ -84,7 +84,8 @@ const archiveVideoFileInput = document.querySelector('#archive-video-file-browse
 const archiveVideoCaption = document.querySelector('#archive-video-caption');
 const archiveVideoSelection = document.querySelector('#archive-video-selection');
 const secretRoomAccessForm = document.querySelector('#secret-room-access-form');
-const secretRoomPassword = document.querySelector('#secret-room-password');
+const secretRoomName = document.querySelector('#secret-room-name');
+const secretRoomPin = document.querySelector('#secret-room-pin');
 const secretRoomStatus = document.querySelector('#secret-room-status');
 const secretRoomActiveStatus = document.querySelector('#secret-room-active-status');
 const secretRoomContent = document.querySelector('#secret-room-content');
@@ -853,7 +854,7 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
   });
 }
 
-if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoomContent && secretRoomLock
+if (secretRoomAccessForm && secretRoomName && secretRoomPin && secretRoomStatus && secretRoomContent && secretRoomLock
   && secretRoomStoryForm && secretRoomStoryTitle && secretRoomStoryBody && secretRoomStoryTheme && secretRoomStoryList
   && secretRoomPhotoList && secretRoomPhotoCount && secretRoomPhotoEmpty && secretRoomPhotoForm
   && secretRoomPhotoInput && secretRoomPhotoFileInput && secretRoomPhotoCaption
@@ -861,21 +862,23 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
   secretRoomAccessForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const mode = event.submitter?.value === 'create' ? 'create' : 'unlock';
-    const password = secretRoomPassword.value.trim();
+    const roomName = secretRoomName.value.trim();
+    const pin = secretRoomPin.value.trim();
     const buttons = secretRoomAccessForm.querySelectorAll('button[type="submit"]');
     buttons.forEach((button) => { button.disabled = true; });
     setSecretRoomStatus(mode === 'create' ? 'Membuat ruang rahasia…' : 'Mencari ruang…');
 
     try {
-      const result = await callArchive(`secret_room_${mode}`, { password }, null);
+      const result = await callArchive(`secret_room_${mode}`, { roomName, pin }, null);
       secretRoomSession = result.session;
       await refreshSecretRoom();
       secretRoomAccessForm.hidden = true;
       secretRoomContent.hidden = false;
-      secretRoomPassword.value = '';
+      secretRoomName.value = '';
+      secretRoomPin.value = '';
       setSecretRoomStatus(
         mode === 'create'
-          ? 'Ruang berhasil dibuat. Simpan dan bagikan sandi ini; sandi tidak dapat dipulihkan.'
+          ? 'Ruang berhasil dibuat. Simpan nama ruang dan PIN; keduanya diperlukan untuk masuk.'
           : 'Ruang rahasia terbuka.',
         'success',
       );
@@ -903,7 +906,8 @@ if (secretRoomAccessForm && secretRoomPassword && secretRoomStatus && secretRoom
     clearRoomPhotoPreview();
     secretRoomContent.hidden = true;
     secretRoomAccessForm.hidden = false;
-    secretRoomPassword.value = '';
+    secretRoomName.value = '';
+    secretRoomPin.value = '';
     setSecretRoomStatus('Ruang terkunci. Masukkan sandi untuk membukanya.');
   });
 

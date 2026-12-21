@@ -13,12 +13,12 @@
     <link rel="stylesheet" href="graduation.css" />
     <link rel="stylesheet" href="archive.css?v=caption-editor-1" />
     <link rel="stylesheet" href="photo-gallery.css" />
-    <link rel="stylesheet" href="secret-room.css?v=story-themes-2" />
+    <link rel="stylesheet" href="secret-room.css?v=room-name-pin-1" />
     <link rel="stylesheet" href="private-options.css" />
     <link rel="stylesheet" href="private-spaces-design.css" />
     <link rel="stylesheet" href="photo-picker.css" />
     <script src="supabase-config.js"></script>
-    <script src="script.js?v=secret-room-themes-2" defer></script>
+    <script src="script.js?v=room-name-pin-1" defer></script>
   </head>
   <body>
     <div class="page-glow" aria-hidden="true"></div>
@@ -82,13 +82,15 @@
       <section class="section shell archive-section secret-room-section" id="ruang-rahasia" hidden>
         <div class="section-kicker reveal"><span>03</span> / FITUR RAHASIA</div>
         <div class="archive-intro reveal">
-          <div><h2 class="section-title">Ruang milikmu,<br /><span class="muted-title">sandi milikmu.</span></h2><p>Buat ruang cerita dan foto privat. Siapa pun yang mengetahui sandinya dapat membuka dan mengisi ruang yang sama.</p></div>
+          <div><h2 class="section-title">Ruang milikmu,<br /><span class="muted-title">PIN milikmu.</span></h2><p>Buat ruang dengan nama dan PIN 6 digit. Siapa pun yang mengetahui keduanya dapat membuka dan mengisi ruang yang sama.</p></div>
           <form class="archive-unlock" id="secret-room-access-form">
             <div class="archive-lock-icon" aria-hidden="true">⌑</div>
-            <label for="secret-room-password">Sandi ruang rahasia</label>
-            <input id="secret-room-password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Minimal 12 karakter" required />
+            <label for="secret-room-name">Nama ruang</label>
+            <input id="secret-room-name" name="roomName" type="text" minlength="1" maxlength="60" autocomplete="off" placeholder="Contoh: Kenangan Keluarga" required />
+            <label for="secret-room-pin">PIN ruang (6 digit)</label>
+            <input id="secret-room-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" placeholder="Masukkan 6 digit PIN" required />
             <div class="secret-room-actions"><button class="button button-primary" type="submit" name="room-mode" value="create">Buat ruang <span aria-hidden="true">＋</span></button><button class="button button-primary secret-room-open" type="submit" name="room-mode" value="unlock">Buka ruang <span aria-hidden="true">→</span></button></div>
-            <p class="archive-status" id="secret-room-status" role="status" aria-live="polite">Sandi yang sama membuka ruang yang sama. Bagikan sandi hanya kepada orang tepercaya.</p>
+            <p class="archive-status" id="secret-room-status" role="status" aria-live="polite">Nama ruang dan PIN yang sama membuka ruang yang sama. Bagikan keduanya hanya kepada orang tepercaya.</p>
           </form>
         </div>
         <div class="archive-content" id="secret-room-content" hidden>
