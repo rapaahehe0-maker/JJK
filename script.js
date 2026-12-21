@@ -135,6 +135,7 @@ const profileStoryCount = document.querySelector('#profile-story-count');
 const profileStoryList = document.querySelector('#profile-story-list');
 const profileVideoForm = document.querySelector('#profile-video-form');
 const profileVideoInput = document.querySelector('#profile-video-file');
+const profileVideoFileInput = document.querySelector('#profile-video-file-browser');
 const profileVideoCaption = document.querySelector('#profile-video-caption');
 const profileVideoSelection = document.querySelector('#profile-video-selection');
 const profileVideoList = document.querySelector('#profile-video-list');
@@ -1160,7 +1161,7 @@ setupVideoUpload({
 });
 
 setupVideoUpload({
-  inputs: [profileVideoInput],
+  inputs: [profileVideoInput, profileVideoFileInput],
   pickers: [...(profileVideoForm?.querySelectorAll('.video-picker-trigger') || [])],
   captionInput: profileVideoCaption,
   selection: profileVideoSelection,
