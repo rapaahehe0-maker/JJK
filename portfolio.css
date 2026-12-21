@@ -44,6 +44,7 @@
 .profile-videos .video-upload{padding-top:0;border-top:0}
 .profile-content .archive-story-card{position:relative;overflow:hidden;isolation:isolate;border-color:rgba(255,255,255,.2)}
 .profile-content .archive-story-card::before{position:absolute;z-index:-1;inset:0;content:"";opacity:.95;pointer-events:none}
+.profile-content .archive-story-card.has-background::before{opacity:.34}
 .profile-content .archive-story-card h5{font-size:15px}
 .profile-content .archive-story-card p{color:#f2f1f8}
 .profile-content .archive-story-card time{color:rgba(255,255,255,.72)}

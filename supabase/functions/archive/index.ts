@@ -201,6 +201,51 @@ async function storageSignedUrl(objectName: string) {
   return path.startsWith("http") ? path : `${baseUrl}/storage/v1${path}`;
 }
 
+async function uploadStoryBackground(value: unknown): Promise<string | null> {
+  if (value === undefined || value === null || value === "") return null;
+  const encoded = typeof value === "string" ? value : "";
+  if (!encoded || encoded.length > 4_900_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    throw new Error("Gambar latar kosong atau terlalu besar.");
+  }
+  let image: Uint8Array;
+  try {
+    image = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+  } catch {
+    throw new Error("Format data gambar latar tidak valid.");
+  }
+  if (image.length > 3.5 * 1024 * 1024 || image.length < 3 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) {
+    throw new Error("Gambar latar harus berupa JPEG dengan ukuran maksimal 3,5 MB setelah diproses.");
+  }
+  const objectName = `story-background-${crypto.randomUUID()}.jpg`;
+  const uploaded = await fetch(
+    `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(objectName)}`,
+    {
+      method: "POST",
+      headers: serviceHeaders({ "Content-Type": "image/jpeg", "x-upsert": "false" }),
+      body: image,
+    },
+  );
+  if (!uploaded.ok) throw new Error(`Gagal menyimpan gambar latar (${uploaded.status}).`);
+  return objectName;
+}
+
+async function deleteStoredObject(objectName: string) {
+  const removed = await fetch(
+    `${baseUrl}/storage/v1/object/kenangan/${encodeURIComponent(objectName)}`,
+    { method: "DELETE", headers: serviceHeaders() },
+  );
+  if (!removed.ok && removed.status !== 404) throw new Error("Gambar latar gagal dihapus dari penyimpanan.");
+}
+
+async function signStoryBackgrounds<T extends { background_object_name?: string | null }>(stories: T[]) {
+  return await Promise.all(stories.map(async (story) => ({
+    ...story,
+    backgroundUrl: typeof story.background_object_name === "string"
+      ? await storageSignedUrl(story.background_object_name)
+      : null,
+  })));
+}
+
 function validVideoSignature(video: Uint8Array, contentType: string) {
   if (contentType === "video/webm") {
     return video.length >= 4 && video[0] === 0x1a && video[1] === 0x45 && video[2] === 0xdf && video[3] === 0xa3;
@@ -557,7 +602,7 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
       return response({ token: await makeVideoCompressionToken(maxSecretRoomVideoSize) });
     case "secret_room_list": {
       const stories = await rest(
-        `secret_room_stories?room_id=eq.${roomId}&select=id,title,body,theme,created_at&order=created_at.desc`,
+        `secret_room_stories?room_id=eq.${roomId}&select=id,title,body,theme,background_object_name,created_at&order=created_at.desc`,
       );
       const photos = await rest(
         `secret_room_photos?room_id=eq.${roomId}&select=id,object_name,caption,created_at&order=created_at.desc`,
@@ -578,7 +623,7 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
         content_type: string;
         created_at: string;
       }) => ({ ...video, videoUrl: await storageSignedUrl(video.object_name) })));
-      return response({ stories, photos: signedPhotos, videos: signedVideos });
+      return response({ stories: await signStoryBackgrounds(stories), photos: signedPhotos, videos: signedVideos });
     }
     case "secret_room_story_create": {
       const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -588,29 +633,50 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
         return response({ error: "Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter." }, 400);
       }
       if (!allowedStoryThemes.has(theme)) return response({ error: "Tema cerita tidak valid." }, 400);
-      let rows: { id: string; title: string; body: string; theme: string; created_at: string }[];
+      const backgroundObjectName = await uploadStoryBackground(body.backgroundImage);
+      let rows: { id: string; title: string; body: string; theme: string; background_object_name: string | null; created_at: string }[];
       try {
         rows = isPortfolio
           ? await rest("rpc/archive_reserve_portfolio_story", {
             method: "POST",
-            body: JSON.stringify({ p_room_id: roomId, p_title: title, p_body: story, p_theme: theme }),
+            body: JSON.stringify({
+              p_room_id: roomId,
+              p_title: title,
+              p_body: story,
+              p_theme: theme,
+              p_background_object_name: backgroundObjectName,
+            }),
           })
-          : await rest("secret_room_stories?select=id,title,body,theme,created_at", {
+          : await rest("secret_room_stories?select=id,title,body,theme,background_object_name,created_at", {
             method: "POST",
             headers: { Prefer: "return=representation" },
-            body: JSON.stringify({ room_id: roomId, title, body: story, theme }),
+            body: JSON.stringify({ room_id: roomId, title, body: story, theme, background_object_name: backgroundObjectName }),
           });
       } catch (error) {
+        if (backgroundObjectName) {
+          try {
+            await deleteStoredObject(backgroundObjectName);
+          } catch (cleanupError) {
+            console.error("Story background cleanup failed", cleanupError);
+            throw new Error("Cerita gagal disimpan dan gambar latarnya tidak dapat dibersihkan.");
+          }
+        }
         if (error instanceof Error && error.message.includes("maksimal 2 cerita")) {
           return response({ error: error.message }, 409);
         }
         throw error;
       }
-      return response({ story: rows[0] }, 201);
+      const storyRow = rows[0];
+      if (!storyRow) throw new Error("Cerita gagal disimpan.");
+      return response({ story: (await signStoryBackgrounds([storyRow]))[0] }, 201);
     }
     case "secret_room_story_delete": {
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID cerita tidak valid." }, 400);
+      const rows = await rest(
+        `secret_room_stories?id=eq.${encodeURIComponent(id)}&room_id=eq.${roomId}&select=background_object_name`,
+      ) as { background_object_name: string | null }[];
+      if (rows[0]?.background_object_name) await deleteStoredObject(rows[0].background_object_name);
       await rest(
         `secret_room_stories?id=eq.${encodeURIComponent(id)}&room_id=eq.${roomId}`,
         { method: "DELETE" },
@@ -758,7 +824,7 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
     case "video_compress_token":
       return response({ token: await makeVideoCompressionToken(maxArchiveVideoSize) });
     case "list": {
-      const stories = await rest("archive_stories?select=id,title,body,theme,created_at&order=created_at.desc");
+      const stories = await rest("archive_stories?select=id,title,body,theme,background_object_name,created_at&order=created_at.desc");
       const photos = await rest("archive_photos?select=id,object_name,caption,created_at&order=created_at.desc");
       const videos = await rest("archive_videos?upload_expires_at=is.null&select=id,object_name,caption,content_type,created_at&order=created_at.desc");
       const signedPhotos = await Promise.all(photos.map(async (photo: {
@@ -774,7 +840,7 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
         content_type: string;
         created_at: string;
       }) => ({ ...video, videoUrl: await storageSignedUrl(video.object_name) })));
-      return response({ stories, photos: signedPhotos, videos: signedVideos });
+      return response({ stories: await signStoryBackgrounds(stories), photos: signedPhotos, videos: signedVideos });
     }
     case "create": {
       const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -784,16 +850,33 @@ async function handleAuthorized(request: Request, body: Record<string, unknown>)
         return response({ error: "Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter." }, 400);
       }
       if (!allowedStoryThemes.has(theme)) return response({ error: "Tema cerita tidak valid." }, 400);
-      const rows = await rest("archive_stories?select=id,title,body,theme,created_at", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ title, body: story, theme }),
-      });
-      return response({ story: rows[0] }, 201);
+      const backgroundObjectName = await uploadStoryBackground(body.backgroundImage);
+      let rows: { id: string; title: string; body: string; theme: string; background_object_name: string | null; created_at: string }[];
+      try {
+        rows = await rest("archive_stories?select=id,title,body,theme,background_object_name,created_at", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ title, body: story, theme, background_object_name: backgroundObjectName }),
+        });
+      } catch (error) {
+        if (backgroundObjectName) {
+          try {
+            await deleteStoredObject(backgroundObjectName);
+          } catch (cleanupError) {
+            console.error("Story background cleanup failed", cleanupError);
+            throw new Error("Cerita gagal disimpan dan gambar latarnya tidak dapat dibersihkan.");
+          }
+        }
+        throw error;
+      }
+      if (!rows[0]) throw new Error("Cerita gagal disimpan.");
+      return response({ story: (await signStoryBackgrounds(rows))[0] }, 201);
     }
     case "delete": {
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return response({ error: "ID cerita tidak valid." }, 400);
+      const rows = await rest(`archive_stories?id=eq.${encodeURIComponent(id)}&select=background_object_name`) as { background_object_name: string | null }[];
+      if (rows[0]?.background_object_name) await deleteStoredObject(rows[0].background_object_name);
       await rest(`archive_stories?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
       return response({ ok: true });
     }

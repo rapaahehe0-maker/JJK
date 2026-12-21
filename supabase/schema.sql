@@ -9,6 +9,8 @@ create table if not exists public.archive_stories (
 alter table public.archive_stories
   add column if not exists theme text not null default 'cerpen';
 alter table public.archive_stories
+  add column if not exists background_object_name text;
+alter table public.archive_stories
   drop constraint if exists archive_stories_theme_check;
 alter table public.archive_stories
   add constraint archive_stories_theme_check
@@ -139,6 +141,8 @@ create table if not exists public.secret_room_stories (
 alter table public.secret_room_stories
   add column if not exists theme text not null default 'aurora';
 alter table public.secret_room_stories
+  add column if not exists background_object_name text;
+alter table public.secret_room_stories
   drop constraint if exists secret_room_stories_theme_check;
 alter table public.secret_room_stories
   add constraint secret_room_stories_theme_check
@@ -147,13 +151,15 @@ alter table public.secret_room_stories enable row level security;
 revoke all on public.secret_room_stories from anon, authenticated;
 grant all on public.secret_room_stories to service_role;
 
+drop function if exists public.archive_reserve_portfolio_story(uuid, text, text, text);
 create or replace function public.archive_reserve_portfolio_story(
   p_room_id uuid,
   p_title text,
   p_body text,
-  p_theme text
+  p_theme text,
+  p_background_object_name text default null
 )
-returns table (id uuid, title text, body text, theme text, created_at timestamptz)
+returns table (id uuid, title text, body text, theme text, background_object_name text, created_at timestamptz)
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -182,17 +188,17 @@ begin
     raise exception 'Portofolio ini sudah mencapai batas maksimal 2 cerita.';
   end if;
 
-  insert into public.secret_room_stories (id, room_id, title, body, theme)
-  values (story_id, p_room_id, title_value, body_value, theme_value);
+  insert into public.secret_room_stories (id, room_id, title, body, theme, background_object_name)
+  values (story_id, p_room_id, title_value, body_value, theme_value, p_background_object_name);
 
   return query
-  select s.id, s.title, s.body, s.theme, s.created_at
+  select s.id, s.title, s.body, s.theme, s.background_object_name, s.created_at
   from public.secret_room_stories s
   where s.id = story_id;
 end;
 $$;
-revoke all on function public.archive_reserve_portfolio_story(uuid, text, text, text) from public, anon, authenticated;
-grant execute on function public.archive_reserve_portfolio_story(uuid, text, text, text) to service_role;
+revoke all on function public.archive_reserve_portfolio_story(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.archive_reserve_portfolio_story(uuid, text, text, text, text) to service_role;
 
 create table if not exists public.secret_room_photos (
   id uuid primary key default gen_random_uuid(),

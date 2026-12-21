@@ -38,7 +38,7 @@ Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cer
 
 Fitur **Kenali saya** membuka profil dan ruang cerita/video terbatas. Jalankan ulang `supabase/schema.sql` untuk menyiapkan ruang khusus portofolio, lalu deploy ulang Edge Function `archive` setelah perubahan masuk. Verifikasi memerlukan nama dan tanggal lahir yang cocok dengan daftar Edge Function. Daftar rahasia tidak perlu lagi disimpan sebagai `PORTFOLIO_ALLOWED_NAMES`.
 
-Verifikasi nama dan tanggal lahir membatasi akses, tetapi keduanya bukan bukti identitas formal—orang lain dapat mengetik data yang diketahui. Untuk menjaga data lebih privat, bagikan fitur ini hanya pada situs yang dipercaya atau tambahkan faktor rahasia (PIN) di masa mendatang. Portofolio membatasi maksimal 2 cerita dan 1 video. Foto profil dimuat dari `rapa-profile.png` di root situs; letakkan foto yang ingin dipakai dengan nama tersebut.
+Verifikasi nama dan tanggal lahir membatasi akses, tetapi keduanya bukan bukti identitas formal—orang lain dapat mengetik data yang diketahui. Untuk menjaga data lebih privat, bagikan fitur ini hanya pada situs yang dipercaya atau tambahkan faktor rahasia (PIN) di masa mendatang. Portofolio membatasi maksimal 2 cerita dan 1 video. Cerita di semua ruang dapat memiliki gambar latar opsional; gambar diproses menjadi JPEG maksimal 3,5 MB dan disimpan privat di bucket `kenangan`. Jalankan `supabase/schema.sql` setelah perubahan skema cerita agar gambar latar dapat disimpan. Foto profil dimuat dari `rapa-profile.png` di root situs; letakkan foto yang ingin dipakai dengan nama tersebut.
 
 Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwayat commit lama. Menghapusnya sepenuhnya memerlukan penulisan ulang riwayat Git.
 

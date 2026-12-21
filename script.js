@@ -70,6 +70,8 @@ const storyForm = document.querySelector('#story-form');
 const storyTitle = document.querySelector('#story-title');
 const storyBody = document.querySelector('#story-body');
 const storyTheme = document.querySelector('#story-theme');
+const storyBackgroundInput = document.querySelector('#archive-story-background');
+const storyBackgroundSelection = document.querySelector('#archive-story-background-selection');
 const storyList = document.querySelector('#story-list');
 const photoUploadForm = document.querySelector('#photo-upload-form');
 const photoInput = document.querySelector('#private-photo-file');
@@ -101,6 +103,8 @@ const secretRoomStoryForm = document.querySelector('#secret-room-story-form');
 const secretRoomStoryTitle = document.querySelector('#secret-room-story-title');
 const secretRoomStoryBody = document.querySelector('#secret-room-story-body');
 const secretRoomStoryTheme = document.querySelector('#secret-room-story-theme');
+const secretRoomStoryBackgroundInput = document.querySelector('#secret-room-story-background');
+const secretRoomStoryBackgroundSelection = document.querySelector('#secret-room-story-background-selection');
 const secretRoomStoryList = document.querySelector('#secret-room-story-list');
 const secretRoomPhotoList = document.querySelector('#secret-room-photo-list');
 const secretRoomPhotoCount = document.querySelector('#secret-room-photo-count');
@@ -134,6 +138,8 @@ const profileStoryForm = document.querySelector('#profile-story-form');
 const profileStoryTitle = document.querySelector('#profile-story-title');
 const profileStoryBody = document.querySelector('#profile-story-body');
 const profileStoryTheme = document.querySelector('#profile-story-theme');
+const profileStoryBackgroundInput = document.querySelector('#profile-story-background');
+const profileStoryBackgroundSelection = document.querySelector('#profile-story-background-selection');
 const profileStoryCount = document.querySelector('#profile-story-count');
 const profileStoryList = document.querySelector('#profile-story-list');
 const profileVideoForm = document.querySelector('#profile-video-form');
@@ -251,6 +257,27 @@ function renderStories(stories, target = storyList, deleteAction = 'delete', ref
       const theme = storyThemes.has(story.theme) ? story.theme : (isArchive ? 'cerpen' : 'aurora');
       article.classList.add(isArchive ? 'archive-story-card' : 'secret-story-card');
       article.classList.add(`${isArchive ? 'archive-story-card' : 'secret-story-card'}--${theme}`);
+    }
+    if (typeof story.backgroundUrl === 'string') {
+      try {
+        const backgroundUrl = new URL(story.backgroundUrl);
+        if (backgroundUrl.protocol === 'https:') {
+          const background = document.createElement('img');
+          background.className = 'story-background-image';
+          background.alt = '';
+          background.setAttribute('aria-hidden', 'true');
+          background.src = backgroundUrl.href;
+          background.addEventListener('error', () => {
+            background.remove();
+            article.classList.remove('has-background');
+            setStatus('Gambar latar cerita gagal dimuat.', 'error');
+          }, { once: true });
+          article.classList.add('has-background');
+          article.append(background);
+        }
+      } catch {
+        setStatus('Tautan gambar latar cerita tidak valid.', 'error');
+      }
     }
     const title = document.createElement('h5');
     title.textContent = story.title;
@@ -543,6 +570,57 @@ function canvasToJpeg(canvas, quality) {
 function isImageFile(file) {
   return file.type.startsWith('image/') || /\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i.test(file.name);
 }
+
+function setupStoryBackgroundPicker(form, input, selection, setStatus) {
+  if (!form || !input || !selection) return async () => null;
+  let selectedFile = null;
+  input.addEventListener('change', () => {
+    selectedFile = input.files?.[0] || null;
+    if (!selectedFile) {
+      selection.hidden = true;
+      return;
+    }
+    if (!isImageFile(selectedFile)) {
+      selectedFile = null;
+      input.value = '';
+      selection.hidden = true;
+      setStatus('Pilih file gambar untuk latar cerita.', 'error');
+      return;
+    }
+    selection.textContent = `${selectedFile.name} · ${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`;
+    selection.hidden = false;
+    setStatus('Gambar latar siap digunakan.');
+  });
+  form.addEventListener('reset', () => {
+    selectedFile = null;
+    selection.hidden = true;
+  });
+  return async () => {
+    if (!selectedFile) return null;
+    const blob = await preparePhoto(selectedFile);
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('Browser gagal membaca gambar latar.'));
+      reader.onerror = () => reject(new Error('Gambar latar gagal dibaca.'));
+      reader.readAsDataURL(blob);
+    });
+    const separator = dataUrl.indexOf(',');
+    if (separator < 0) throw new Error('Format gambar latar tidak valid.');
+    return dataUrl.slice(separator + 1);
+  };
+}
+
+const getArchiveStoryBackground = setupStoryBackgroundPicker(
+  storyForm, storyBackgroundInput, storyBackgroundSelection, setArchiveStatus,
+);
+const getSecretRoomStoryBackground = setupStoryBackgroundPicker(
+  secretRoomStoryForm, secretRoomStoryBackgroundInput, secretRoomStoryBackgroundSelection, setSecretRoomStatus,
+);
+const getProfileStoryBackground = setupStoryBackgroundPicker(
+  profileStoryForm, profileStoryBackgroundInput, profileStoryBackgroundSelection, setProfileStatus,
+);
 
 function getVideoContentType(file, maxSize) {
   const allowedTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp']);
@@ -855,7 +933,12 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
     try {
       const result = await callArchive(
         'secret_room_story_create',
-        { title: profileStoryTitle.value, body: profileStoryBody.value, theme: profileStoryTheme.value },
+        {
+          title: profileStoryTitle.value,
+          body: profileStoryBody.value,
+          theme: profileStoryTheme.value,
+          backgroundImage: await getProfileStoryBackground(),
+        },
         profileSession,
       );
       profileStoryForm.reset();
@@ -936,7 +1019,13 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     submit.disabled = true;
     setArchiveStatus('Menyimpan cerita…');
     try {
-      await callArchive('create', { title: storyTitle.value, body: storyBody.value, theme: storyTheme.value });
+      const backgroundImage = await getArchiveStoryBackground();
+      await callArchive('create', {
+        title: storyTitle.value,
+        body: storyBody.value,
+        theme: storyTheme.value,
+        backgroundImage,
+      });
       storyForm.reset();
       await refreshArchive();
       setArchiveStatus('Cerita berhasil disimpan.', 'success');
@@ -1085,7 +1174,12 @@ if (secretRoomAccessForm && secretRoomName && secretRoomPin && secretRoomLoginLo
     try {
       const result = await callArchive(
         'secret_room_story_create',
-        { title: secretRoomStoryTitle.value, body: secretRoomStoryBody.value, theme: secretRoomStoryTheme.value },
+        {
+          title: secretRoomStoryTitle.value,
+          body: secretRoomStoryBody.value,
+          theme: secretRoomStoryTheme.value,
+          backgroundImage: await getSecretRoomStoryBackground(),
+        },
         secretRoomSession,
       );
       secretRoomStoryForm.reset();
