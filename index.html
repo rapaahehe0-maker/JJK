@@ -14,12 +14,12 @@
     <link rel="stylesheet" href="archive.css?v=caption-editor-1" />
     <link rel="stylesheet" href="photo-gallery.css" />
     <link rel="stylesheet" href="secret-room.css?v=room-name-pin-1" />
-    <link rel="stylesheet" href="portfolio.css?v=profile-gate-1" />
+    <link rel="stylesheet" href="portfolio.css?v=profile-welcome-1" />
     <link rel="stylesheet" href="private-options.css" />
     <link rel="stylesheet" href="private-spaces-design.css" />
     <link rel="stylesheet" href="photo-picker.css" />
     <script src="supabase-config.js"></script>
-    <script src="script.js?v=profile-gate-1" defer></script>
+    <script src="script.js?v=profile-welcome-1" defer></script>
   </head>
   <body>
     <div class="page-glow" aria-hidden="true"></div>
@@ -88,6 +88,19 @@
             <button class="button button-primary" type="submit">Verifikasi nama <span aria-hidden="true">→</span></button>
             <p class="archive-status" id="profile-status" role="status" aria-live="polite">Akses hanya untuk nama yang diizinkan.</p>
           </form>
+        </div>
+        <div class="profile-welcome" id="profile-welcome" hidden>
+          <div class="profile-welcome-card" role="status" aria-labelledby="profile-welcome-title">
+            <span class="profile-welcome-sparkle profile-welcome-sparkle-one" aria-hidden="true">✦</span>
+            <span class="profile-welcome-sparkle profile-welcome-sparkle-two" aria-hidden="true">✧</span>
+            <span class="profile-welcome-sparkle profile-welcome-sparkle-three" aria-hidden="true">✦</span>
+            <span class="profile-welcome-kicker">RUANG RAPAA · KENALI SAYA</span>
+            <span class="profile-welcome-icon" aria-hidden="true">✿</span>
+            <h2 id="profile-welcome-title">Selamat datang</h2>
+            <p class="profile-welcome-name" id="profile-welcome-name"></p>
+            <p class="profile-welcome-copy">Senang kamu hadir di sini. Mari lihat lebih dekat cerita dan portofolio Rapa.</p>
+            <button class="button button-primary" id="profile-welcome-continue" type="button">Masuk ke portofolio <span aria-hidden="true">→</span></button>
+          </div>
         </div>
         <div class="profile-content" id="profile-content" hidden>
           <div class="profile-toolbar"><div><span class="archive-overline">RAPA SYAHREZA · PERSONAL PORTFOLIO</span><p class="archive-status" id="profile-active-status" role="status" aria-live="polite"></p></div><button class="archive-lock" id="profile-lock" type="button">Kunci portofolio</button></div>
