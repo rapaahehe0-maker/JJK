@@ -126,7 +126,6 @@ const profileVisitorName = document.querySelector('#profile-visitor-name');
 const profileVisitorBirthdate = document.querySelector('#profile-visitor-birthdate');
 const profileWelcome = document.querySelector('#profile-welcome');
 const profileWelcomeName = document.querySelector('#profile-welcome-name');
-const profileWelcomeContinue = document.querySelector('#profile-welcome-continue');
 const profileStatus = document.querySelector('#profile-status');
 const profileActiveStatus = document.querySelector('#profile-active-status');
 const profileContent = document.querySelector('#profile-content');
@@ -154,6 +153,7 @@ const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let secretRoomSession = null;
 let profileSession = null;
+let profileWelcomeTimer = null;
 let photoPreviewUrl = null;
 let selectedPhotoFile = null;
 let archivePhotos = [];
@@ -808,7 +808,7 @@ setupVideoUpload({
 });
 
 if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profileAccess
-  && profileWelcome && profileWelcomeName && profileWelcomeContinue && profileContent && profileLock
+  && profileWelcome && profileWelcomeName && profileContent && profileLock
   && profileStoryForm && profileStoryTitle && profileStoryBody && profileStoryTheme && profileStoryCount && profileStoryList
   && profileVideoForm && profileVideoInput && profileVideoCaption && profileVideoSelection) {
   profileAccessForm.addEventListener('submit', async (event) => {
@@ -827,7 +827,17 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
       profileWelcomeName.textContent = result.visitorName || profileVisitorName.value.trim();
       profileWelcome.hidden = false;
       setProfileStatus('Nama terverifikasi.', 'success');
+      profileWelcomeTimer = window.setTimeout(() => {
+        profileWelcomeTimer = null;
+        if (!profileSession) return;
+        profileWelcome.hidden = true;
+        profileContent.hidden = false;
+        setProfileStatus(`Portofolio terbuka untuk ${profileWelcomeName.textContent}.`, 'success');
+        profileContent.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 3000);
     } catch (error) {
+      window.clearTimeout(profileWelcomeTimer);
+      profileWelcomeTimer = null;
       profileSession = null;
       profileContent.hidden = true;
       profileAccess.hidden = false;
@@ -835,13 +845,6 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
     } finally {
       submit.disabled = false;
     }
-  });
-
-  profileWelcomeContinue.addEventListener('click', () => {
-    profileWelcome.hidden = true;
-    profileContent.hidden = false;
-    setProfileStatus(`Portofolio terbuka untuk ${profileWelcomeName.textContent}.`, 'success');
-    profileContent.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   profileStoryForm.addEventListener('submit', async (event) => {
@@ -868,6 +871,8 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
   });
 
   profileLock.addEventListener('click', () => {
+    window.clearTimeout(profileWelcomeTimer);
+    profileWelcomeTimer = null;
     profileSession = null;
     profileStories = [];
     profileVideos = [];
