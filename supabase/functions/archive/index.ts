@@ -21,12 +21,12 @@ const allowedStoryThemes = new Set([
   "emerald", "golden", "rose", "midnight", "celestial",
 ]);
 const allowedPortfolioVisitors = new Map([
-  ["rapa syahreza", "2009-02-09"],
-  ["virnie media", "2007-06-10"],
-  ["ayu safitri", "1994-07-03"],
-  ["ines septiani", "1998-12-16"],
-  ["clara guspita", "2009-08-15"],
-  ["suryani", "1981-11-10"],
+  ["rapa syahreza", { birthdate: "2009-02-09", displayName: "Rapa Syahreza" }],
+  ["virnie media", { birthdate: "2007-06-10", displayName: "Virnie Media" }],
+  ["ayu safitri", { birthdate: "1994-07-03", displayName: "Ayu Safitri" }],
+  ["ines septiani", { birthdate: "1998-12-16", displayName: "Ines Septiani" }],
+  ["clara guspita", { birthdate: "2009-08-15", displayName: "Clara Guspita" }],
+  ["suryani", { birthdate: "1981-11-10", displayName: "Suryani" }],
 ]);
 
 function response(body: unknown, status = 200) {
@@ -730,7 +730,8 @@ async function handlePortfolioUnlock(request: Request, body: Record<string, unkn
   });
   if (blocked === true) return response({ error: "Terlalu banyak percobaan. Coba lagi setelah 15 menit." }, 429);
 
-  if (allowedPortfolioVisitors.get(visitorName) !== visitorBirthdate) {
+  const visitor = allowedPortfolioVisitors.get(visitorName);
+  if (!visitor || visitor.birthdate !== visitorBirthdate) {
     await rest("rpc/archive_record_pin_failure", {
       method: "POST",
       body: JSON.stringify({ p_ip_hash: ipHash }),
@@ -746,7 +747,7 @@ async function handlePortfolioUnlock(request: Request, body: Record<string, unkn
     method: "POST",
     body: JSON.stringify({ p_ip_hash: ipHash }),
   });
-  return response({ session: await makeSecretRoomSession(room.id) });
+  return response({ session: await makeSecretRoomSession(room.id), visitorName: visitor.displayName });
 }
 
 async function handleAuthorized(request: Request, body: Record<string, unknown>) {

@@ -821,7 +821,7 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
       await refreshProfile();
       profileAccess.hidden = true;
       profileContent.hidden = false;
-      setProfileStatus('Nama terverifikasi.', 'success');
+      setProfileStatus(`Selamat datang, ${result.visitorName}!`, 'success');
     } catch (error) {
       profileSession = null;
       profileContent.hidden = true;
