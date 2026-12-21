@@ -834,7 +834,7 @@ if (profileAccessForm && profileVisitorName && profileVisitorBirthdate && profil
         profileContent.hidden = false;
         setProfileStatus(`Portofolio terbuka untuk ${profileWelcomeName.textContent}.`, 'success');
         profileContent.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 3000);
+      }, 5000);
     } catch (error) {
       window.clearTimeout(profileWelcomeTimer);
       profileWelcomeTimer = null;

@@ -8,7 +8,7 @@
 .profile-login-grid input{width:100%;min-width:0}
 .profile-welcome{display:grid;place-items:center;margin-top:30px}
 .profile-welcome[hidden]{display:none}
-.profile-welcome-card{position:relative;display:grid;justify-items:center;gap:13px;width:min(100%,560px);overflow:hidden;padding:clamp(28px,6vw,54px) 24px;text-align:center;border:1px solid rgba(190,164,255,.38);border-radius:20px;background:radial-gradient(ellipse at 50% 0,rgba(168,139,255,.2),transparent 58%),linear-gradient(145deg,#191a29,#10131d 68%);box-shadow:0 24px 80px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.08);animation:profile-welcome-enter 3s ease both}
+.profile-welcome-card{position:relative;display:grid;justify-items:center;gap:13px;width:min(100%,560px);overflow:hidden;padding:clamp(28px,6vw,54px) 24px;text-align:center;border:1px solid rgba(190,164,255,.38);border-radius:20px;background:radial-gradient(ellipse at 50% 0,rgba(168,139,255,.2),transparent 58%),linear-gradient(145deg,#191a29,#10131d 68%);box-shadow:0 24px 80px rgba(0,0,0,.3),inset 0 1px rgba(255,255,255,.08);animation:profile-welcome-enter 5s ease both}
 .profile-welcome-kicker{color:#b9a6f5;font-family:var(--mono);font-size:10px;letter-spacing:2px}
 .profile-welcome-icon{display:grid;width:72px;height:72px;place-items:center;margin-top:8px;border:1px solid rgba(198,181,255,.45);border-radius:50%;background:rgba(168,139,255,.1);color:#d5c7ff;font-size:34px;animation:profile-welcome-bloom .8s .2s cubic-bezier(.2,.8,.2,1) both}
 .profile-welcome-card h2{margin:8px 0 0;color:#f7f5ff;font-size:clamp(28px,5vw,40px);letter-spacing:-1.5px}
