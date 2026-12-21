@@ -102,9 +102,11 @@ create table if not exists public.secret_rooms (
   password_salt text not null,
   password_hash text not null,
   room_name text,
+  is_portfolio boolean not null default false,
   created_at timestamptz not null default now()
 );
 alter table public.secret_rooms add column if not exists room_name text;
+alter table public.secret_rooms add column if not exists is_portfolio boolean not null default false;
 alter table public.secret_rooms
   drop constraint if exists secret_rooms_room_name_check;
 alter table public.secret_rooms
@@ -113,6 +115,19 @@ alter table public.secret_rooms
 alter table public.secret_rooms enable row level security;
 revoke all on public.secret_rooms from anon, authenticated;
 grant all on public.secret_rooms to service_role;
+create unique index if not exists secret_rooms_single_portfolio_room
+  on public.secret_rooms (is_portfolio)
+  where is_portfolio;
+insert into public.secret_rooms (id, password_key, password_salt, password_hash, room_name, is_portfolio)
+values (
+  '00000000-0000-4000-8000-000000000001',
+  'portfolio-system-room-v1',
+  'cG9ydGZvbGlv',
+  'portfolio-system-room-not-a-login-hash',
+  '__portfolio__',
+  true
+)
+on conflict (id) do nothing;
 
 create table if not exists public.secret_room_stories (
   id uuid primary key default gen_random_uuid(),
@@ -131,6 +146,53 @@ alter table public.secret_room_stories
 alter table public.secret_room_stories enable row level security;
 revoke all on public.secret_room_stories from anon, authenticated;
 grant all on public.secret_room_stories to service_role;
+
+create or replace function public.archive_reserve_portfolio_story(
+  p_room_id uuid,
+  p_title text,
+  p_body text,
+  p_theme text
+)
+returns table (id uuid, title text, body text, theme text, created_at timestamptz)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  story_id uuid := gen_random_uuid();
+  title_value text := trim(coalesce(p_title, ''));
+  body_value text := trim(coalesce(p_body, ''));
+  theme_value text := coalesce(p_theme, '');
+begin
+  if not exists (
+    select 1 from public.secret_rooms
+    where secret_rooms.id = p_room_id and secret_rooms.is_portfolio
+  ) then
+    raise exception 'Ruang portofolio tidak ditemukan.';
+  end if;
+  if char_length(title_value) not between 1 and 100 or char_length(body_value) not between 1 and 5000 then
+    raise exception 'Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter.';
+  end if;
+  if theme_value not in ('cerpen', 'aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial') then
+    raise exception 'Tema cerita tidak valid.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('portfolio_stories_limit')::bigint);
+  if (select count(*) from public.secret_room_stories where room_id = p_room_id) >= 2 then
+    raise exception 'Portofolio ini sudah mencapai batas maksimal 2 cerita.';
+  end if;
+
+  insert into public.secret_room_stories (id, room_id, title, body, theme)
+  values (story_id, p_room_id, title_value, body_value, theme_value);
+
+  return query
+  select s.id, s.title, s.body, s.theme, s.created_at
+  from public.secret_room_stories s
+  where s.id = story_id;
+end;
+$$;
+revoke all on function public.archive_reserve_portfolio_story(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.archive_reserve_portfolio_story(uuid, text, text, text) to service_role;
 
 create table if not exists public.secret_room_photos (
   id uuid primary key default gen_random_uuid(),

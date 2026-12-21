@@ -34,6 +34,12 @@ Fitur **Ruang Rahasia** memungkinkan pengunjung membuat ruang terpisah untuk cer
 
 **Penting:** PIN enam digit mudah ditebak. Fungsi membatasi 5 kegagalan per IP setiap 15 menit; untuk privasi lebih kuat gunakan PIN/frasa panjang. Siapa pun yang mengetahui PIN dapat melihat, menambah, dan menghapus foto serta cerita. Jangan simpan informasi sangat sensitif.
 
+## Portofolio pribadi
+
+Fitur **Kenali saya** membuka profil dan ruang cerita/video terbatas. Jalankan ulang `supabase/schema.sql` untuk menyiapkan ruang khusus portofolio, lalu tambahkan secret `PORTFOLIO_ALLOWED_NAMES` di **Supabase Dashboard → Edge Functions → Secrets**. Isinya daftar nama yang diizinkan, dipisahkan koma (contoh: `Nama Pertama,Nama Kedua`). Jangan masukkan daftar tersebut ke kode frontend. Deploy ulang Edge Function `archive` setelah perubahan masuk.
+
+Verifikasi nama membatasi akses sesuai daftar, tetapi nama saja bukan bukti identitas—orang lain dapat mengetik nama yang diizinkan. Untuk menjaga data lebih privat, bagikan fitur ini hanya pada situs yang dipercaya atau tambahkan faktor rahasia (PIN) di masa mendatang. Portofolio membatasi maksimal 2 cerita dan 1 video. Foto profil dimuat dari `rapa-profile.png` di root situs; letakkan foto yang ingin dipakai dengan nama tersebut.
+
 Foto yang sebelumnya pernah masuk ke repo publik masih dapat tersimpan di riwayat commit lama. Menghapusnya sepenuhnya memerlukan penulisan ulang riwayat Git.
 
 ## Menjalankan

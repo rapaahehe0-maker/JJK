@@ -1,7 +1,7 @@
 const menuToggle = document.querySelector('.menu-toggle');
 const navLinks = document.querySelector('.nav-links');
 const navOptions = document.querySelector('.nav-options');
-const privateSections = [...document.querySelectorAll('#arsip, #ruang-rahasia')];
+const privateSections = [...document.querySelectorAll('#portofolio, #arsip, #ruang-rahasia')];
 
 function closeMenu() {
   if (!menuToggle || !navLinks) return;
@@ -18,7 +18,7 @@ menuToggle?.addEventListener('click', () => {
   navLinks?.classList.toggle('is-open', !isExpanded);
 });
 
-navLinks?.querySelectorAll('a').forEach((link) => {
+document.querySelectorAll('a[data-private-section]').forEach((link) => {
   link.addEventListener('click', () => {
     const sectionId = link.dataset.privateSection;
     privateSections.forEach((section) => {
@@ -120,6 +120,26 @@ const secretRoomVideoInput = document.querySelector('#secret-room-video-file');
 const secretRoomVideoFileInput = document.querySelector('#secret-room-video-file-browser');
 const secretRoomVideoCaption = document.querySelector('#secret-room-video-caption');
 const secretRoomVideoSelection = document.querySelector('#secret-room-video-selection');
+const profileAccess = document.querySelector('#profile-access');
+const profileAccessForm = document.querySelector('#profile-access-form');
+const profileVisitorName = document.querySelector('#profile-visitor-name');
+const profileStatus = document.querySelector('#profile-status');
+const profileActiveStatus = document.querySelector('#profile-active-status');
+const profileContent = document.querySelector('#profile-content');
+const profileLock = document.querySelector('#profile-lock');
+const profileStoryForm = document.querySelector('#profile-story-form');
+const profileStoryTitle = document.querySelector('#profile-story-title');
+const profileStoryBody = document.querySelector('#profile-story-body');
+const profileStoryTheme = document.querySelector('#profile-story-theme');
+const profileStoryCount = document.querySelector('#profile-story-count');
+const profileStoryList = document.querySelector('#profile-story-list');
+const profileVideoForm = document.querySelector('#profile-video-form');
+const profileVideoInput = document.querySelector('#profile-video-file');
+const profileVideoCaption = document.querySelector('#profile-video-caption');
+const profileVideoSelection = document.querySelector('#profile-video-selection');
+const profileVideoList = document.querySelector('#profile-video-list');
+const profileVideoCount = document.querySelector('#profile-video-count');
+const profileVideoEmpty = document.querySelector('#profile-video-empty');
 const archiveUploadStatus = document.createElement('p');
 archiveUploadStatus.className = 'archive-status';
 archiveUploadStatus.setAttribute('role', 'status');
@@ -128,6 +148,7 @@ photoUploadForm?.append(archiveUploadStatus);
 const supabaseConfig = window.PORTFOLIO_SUPABASE;
 let archiveSession = null;
 let secretRoomSession = null;
+let profileSession = null;
 let photoPreviewUrl = null;
 let selectedPhotoFile = null;
 let archivePhotos = [];
@@ -135,6 +156,8 @@ let secretRoomPhotos = [];
 let archiveVideos = [];
 let secretRoomVideos = [];
 let secretRoomStories = [];
+let profileStories = [];
+let profileVideos = [];
 const maxArchivePhotos = 20;
 const storyThemes = new Set(['cerpen', 'aurora', 'sunset', 'sakura', 'ocean', 'lavender', 'emerald', 'golden', 'rose', 'midnight', 'celestial']);
 function setArchiveStatus(message, state = 'info') {
@@ -148,6 +171,14 @@ function setArchiveStatus(message, state = 'info') {
 
 function setSecretRoomStatus(message, state = 'info') {
   for (const target of [secretRoomStatus, secretRoomActiveStatus]) {
+    if (!target) continue;
+    target.textContent = message;
+    target.dataset.state = state;
+  }
+}
+
+function setProfileStatus(message, state = 'info') {
+  for (const target of [profileStatus, profileActiveStatus]) {
     if (!target) continue;
     target.textContent = message;
     target.dataset.state = state;
@@ -210,10 +241,11 @@ function renderStories(stories, target = storyList, deleteAction = 'delete', ref
   stories.forEach((story) => {
     const article = document.createElement('article');
     article.className = 'story-entry';
-    if (target === secretRoomStoryList || target === storyList) {
-      const theme = storyThemes.has(story.theme) ? story.theme : (target === storyList ? 'cerpen' : 'aurora');
-      article.classList.add(target === storyList ? 'archive-story-card' : 'secret-story-card');
-      article.classList.add(`${target === storyList ? 'archive-story-card' : 'secret-story-card'}--${theme}`);
+    if (target === secretRoomStoryList || target === storyList || target === profileStoryList) {
+      const isArchive = target === storyList || target === profileStoryList;
+      const theme = storyThemes.has(story.theme) ? story.theme : (isArchive ? 'cerpen' : 'aurora');
+      article.classList.add(isArchive ? 'archive-story-card' : 'secret-story-card');
+      article.classList.add(`${isArchive ? 'archive-story-card' : 'secret-story-card'}--${theme}`);
     }
     const title = document.createElement('h5');
     title.textContent = story.title;
@@ -264,6 +296,13 @@ const secretRoomVideoUi = {
   maxVideoSize: 20 * 1024 * 1024,
   deleteAction: 'secret_room_video_delete', captionAction: 'secret_room_video_caption_update', refresh: refreshSecretRoom, status: setSecretRoomStatus,
   getSession: () => secretRoomSession, getVideos: () => secretRoomVideos, setVideos: (videos) => { secretRoomVideos = videos; },
+};
+const profileVideoUi = {
+  list: profileVideoList, count: profileVideoCount, empty: profileVideoEmpty, form: profileVideoForm,
+  maxVideos: 1,
+  maxVideoSize: 20 * 1024 * 1024,
+  deleteAction: 'secret_room_video_delete', captionAction: 'secret_room_video_caption_update', refresh: refreshProfile, status: setProfileStatus,
+  getSession: () => profileSession, getVideos: () => profileVideos, setVideos: (videos) => { profileVideos = videos; },
 };
 
 function addCaptionEditor(figure, caption, media, ui) {
@@ -426,6 +465,17 @@ async function refreshSecretRoom() {
   renderStories(result.stories, secretRoomStoryList, 'secret_room_story_delete', refreshSecretRoom, setSecretRoomStatus, secretRoomSession);
   renderPhotos(result.photos, secretRoomPhotoUi);
   renderVideos(result.videos, secretRoomVideoUi);
+}
+
+async function refreshProfile() {
+  const result = await callArchive('secret_room_list', {}, profileSession);
+  profileStories = result.stories;
+  renderStories(profileStories, profileStoryList, 'secret_room_story_delete', refreshProfile, setProfileStatus, profileSession);
+  profileStoryCount.textContent = `${profileStories.length}/2`;
+  profileStoryForm.querySelectorAll('input, textarea, select, button[type="submit"]').forEach((control) => {
+    control.disabled = profileStories.length >= 2;
+  });
+  renderVideos(result.videos, profileVideoUi);
 }
 
 function clearPhotoPreview() {
@@ -752,6 +802,75 @@ setupVideoUpload({
   action: 'video_upload',
 });
 
+if (profileAccessForm && profileVisitorName && profileAccess && profileContent && profileLock
+  && profileStoryForm && profileStoryTitle && profileStoryBody && profileStoryTheme && profileStoryCount && profileStoryList
+  && profileVideoForm && profileVideoInput && profileVideoCaption && profileVideoSelection) {
+  profileAccessForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = profileAccessForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    setProfileStatus('Memverifikasi nama…');
+    try {
+      const result = await callArchive('portfolio_unlock', { name: profileVisitorName.value }, null);
+      profileSession = result.session;
+      await refreshProfile();
+      profileAccess.hidden = true;
+      profileContent.hidden = false;
+      setProfileStatus('Nama terverifikasi.', 'success');
+    } catch (error) {
+      profileSession = null;
+      profileContent.hidden = true;
+      profileAccess.hidden = false;
+      setProfileStatus(error.message || 'Nama tidak terdaftar.', 'error');
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  profileStoryForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = profileStoryForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    setProfileStatus('Menyimpan cerita…');
+    try {
+      const result = await callArchive(
+        'secret_room_story_create',
+        { title: profileStoryTitle.value, body: profileStoryBody.value, theme: profileStoryTheme.value },
+        profileSession,
+      );
+      profileStoryForm.reset();
+      profileStories = [result.story, ...profileStories];
+      renderStories(profileStories, profileStoryList, 'secret_room_story_delete', refreshProfile, setProfileStatus, profileSession);
+      profileStoryCount.textContent = `${profileStories.length}/2`;
+      setProfileStatus('Cerita berhasil disimpan.', 'success');
+    } catch (error) {
+      setProfileStatus(error.message || 'Cerita gagal disimpan.', 'error');
+    } finally {
+      submit.disabled = profileStories.length >= 2;
+    }
+  });
+
+  profileLock.addEventListener('click', () => {
+    profileSession = null;
+    profileStories = [];
+    profileVideos = [];
+    profileStoryList.replaceChildren();
+    clearPrivateVideoList(profileVideoList);
+    profileStoryForm.reset();
+    profileVideoForm.reset();
+    profileVisitorName.value = '';
+    profileContent.hidden = true;
+    profileAccess.hidden = false;
+    setProfileStatus('Portofolio terkunci. Masukkan nama untuk membukanya.');
+    privateSections.forEach((section) => { section.hidden = true; });
+    window.location.hash = '#beranda';
+  });
+}
+
+document.querySelector('.profile-portrait img')?.addEventListener('error', (event) => {
+  event.currentTarget.hidden = true;
+});
+
 if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && archiveLoginLock && storyForm && storyTitle && storyBody && storyTheme && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -1037,5 +1156,15 @@ setupVideoUpload({
   selection: secretRoomVideoSelection,
   form: secretRoomVideoForm,
   ui: secretRoomVideoUi,
+  action: 'secret_room_video_upload',
+});
+
+setupVideoUpload({
+  inputs: [profileVideoInput],
+  pickers: [...(profileVideoForm?.querySelectorAll('.video-picker-trigger') || [])],
+  captionInput: profileVideoCaption,
+  selection: profileVideoSelection,
+  form: profileVideoForm,
+  ui: profileVideoUi,
   action: 'secret_room_video_upload',
 });

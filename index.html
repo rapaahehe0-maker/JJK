@@ -14,11 +14,12 @@
     <link rel="stylesheet" href="archive.css?v=caption-editor-1" />
     <link rel="stylesheet" href="photo-gallery.css" />
     <link rel="stylesheet" href="secret-room.css?v=room-name-pin-1" />
+    <link rel="stylesheet" href="portfolio.css?v=profile-gate-1" />
     <link rel="stylesheet" href="private-options.css" />
     <link rel="stylesheet" href="private-spaces-design.css" />
     <link rel="stylesheet" href="photo-picker.css" />
     <script src="supabase-config.js"></script>
-    <script src="script.js?v=room-name-pin-1" defer></script>
+    <script src="script.js?v=profile-gate-1" defer></script>
   </head>
   <body>
     <div class="page-glow" aria-hidden="true"></div>
@@ -46,7 +47,7 @@
           <div class="eyebrow"><span class="status-dot"></span> PORTOFOLIO DIGITAL <span class="eyebrow-line"></span> 2026</div>
           <h1>Mengubah ide<br />menjadi <span class="gradient-text">pengalaman.</span></h1>
           <p class="hero-intro">Halo, saya <strong>Rapa Syahreza</strong>, lahir di Toboali, Kabupaten Bangka Selatan, Kepulauan Bangka Belitung. Saya tertarik pada dunia digital dan senang mengeksplorasi ide-ide baru.</p>
-          <div class="hero-actions"><a class="button button-primary" href="#proyek">Lihat karya <span aria-hidden="true">↘</span></a><a class="text-link" href="#tentang">Kenali saya <span aria-hidden="true">→</span></a></div>
+          <div class="hero-actions"><a class="button button-primary" href="#proyek">Lihat karya <span aria-hidden="true">↘</span></a><a class="text-link" href="#portofolio" data-private-section="portofolio">Kenali saya <span aria-hidden="true">→</span></a></div>
           <div class="hero-note"><span class="note-line"></span><span>Terbuka untuk kolaborasi baru</span></div>
         </div>
         <div class="hero-art reveal" aria-label="Ilustrasi abstrak antarmuka digital">
@@ -63,9 +64,43 @@
         <div class="section-kicker reveal"><span>01</span> / TENTANG SAYA</div>
         <div class="about-grid">
           <h2 class="section-title reveal">Rasa ingin tahu<br />adalah <span class="muted-title">awal dari<br />setiap karya.</span></h2>
-          <div class="about-copy reveal"><p>Saya lahir di Toboali, Kabupaten Bangka Selatan, Kepulauan Bangka Belitung.</p><p>Saya tertarik pada teknologi dan dunia digital. Di ruang ini, saya mengumpulkan proses belajar, eksperimen, dan proyek yang saya bangun, sambil terus mengeksplorasi ide-ide baru.</p><a class="text-link" href="#kontak">Mari berkenalan <span aria-hidden="true">↗</span></a></div>
+          <div class="about-copy reveal"><p>Saya lahir di Toboali, Kabupaten Bangka Selatan, Kepulauan Bangka Belitung.</p><p>Saya tertarik pada teknologi dan dunia digital. Di ruang ini, saya mengumpulkan proses belajar, eksperimen, dan proyek yang saya bangun, sambil terus mengeksplorasi ide-ide baru.</p><a class="text-link" href="#portofolio" data-private-section="portofolio">Kenali saya <span aria-hidden="true">→</span></a></div>
         </div>
         <div class="stats-row reveal"><div><strong>01<span>+</span></strong><span>Rasa ingin tahu</span></div><div><strong>∞</strong><span>Ide yang dieksplorasi</span></div><div><strong>100<span>%</span></strong><span>Semangat belajar</span></div></div>
+      </section>
+
+      <section class="section shell profile-section" id="portofolio" hidden>
+        <div class="section-kicker"><span>01</span> / PORTOFOLIO PRIBADI</div>
+        <div class="profile-access" id="profile-access">
+          <div><h2 class="section-title">Kenali saya<br /><span class="muted-title">lebih dekat.</span></h2><p>Masukkan nama yang sudah terdaftar untuk membuka portofolio dan berbagi cerita.</p></div>
+          <form class="archive-unlock" id="profile-access-form">
+            <div class="archive-lock-icon" aria-hidden="true">⌑</div>
+            <label for="profile-visitor-name">Nama terdaftar</label>
+            <input id="profile-visitor-name" name="name" type="text" maxlength="60" autocomplete="name" placeholder="Masukkan nama lengkap" required />
+            <button class="button button-primary" type="submit">Verifikasi nama <span aria-hidden="true">→</span></button>
+            <p class="archive-status" id="profile-status" role="status" aria-live="polite">Akses hanya untuk nama yang diizinkan.</p>
+          </form>
+        </div>
+        <div class="profile-content" id="profile-content" hidden>
+          <div class="profile-toolbar"><div><span class="archive-overline">RAPA SYAHREZA · PERSONAL PORTFOLIO</span><p class="archive-status" id="profile-active-status" role="status" aria-live="polite"></p></div><button class="archive-lock" id="profile-lock" type="button">Kunci portofolio</button></div>
+          <article class="profile-card">
+            <div class="profile-portrait"><img src="rapa-profile.png" alt="Foto Rapa Syahreza" /><span aria-hidden="true">RS</span></div>
+            <div class="profile-bio"><span class="profile-label">PERKENALAN</span><h2>Rapa Syahreza</h2><dl><div><dt>Tempat, tanggal lahir</dt><dd>Toboali, 9 Februari 2009</dd></div><div><dt>Umur</dt><dd>17 tahun</dd></div></dl><p>Saya tertarik pada teknologi dan dunia digital, senang belajar, mengeksplorasi ide baru, dan membuat sesuatu yang bermanfaat.</p></div>
+          </article>
+          <div class="profile-sharing">
+            <section class="profile-stories">
+              <div class="archive-section-heading"><span class="archive-number">01</span><h3>Cerita bersama <span class="photo-count" id="profile-story-count">0/2</span></h3></div>
+              <form class="story-form" id="profile-story-form"><label for="profile-story-title">Judul cerita</label><input id="profile-story-title" name="title" maxlength="100" placeholder="Contoh: Kenangan kita" required /><label for="profile-story-body">Cerita</label><textarea id="profile-story-body" name="body" rows="4" maxlength="5000" placeholder="Tulis cerita bersama…" required></textarea><label for="profile-story-theme">Tema cerita</label><select id="profile-story-theme" name="theme"><option value="cerpen">Cerpen — buku dan daun</option><option value="aurora">Aurora — cahaya utara</option><option value="sunset">Senja — langit jingga</option><option value="sakura">Sakura — bunga musim semi</option><option value="ocean">Samudra — biru laut</option><option value="lavender">Lavender — ungu lembut</option><option value="emerald">Hutan zamrud — hijau teduh</option><option value="golden">Golden hour — keemasan</option><option value="rose">Rose — merah muda</option><option value="midnight">Tengah malam — bintang</option><option value="celestial">Celestial — kosmik</option></select><button class="button button-primary" type="submit">Simpan cerita <span aria-hidden="true">↗</span></button></form>
+              <div class="story-list" id="profile-story-list" aria-live="polite"></div>
+            </section>
+            <section class="profile-videos">
+              <div class="archive-section-heading"><span class="archive-number">02</span><h3>Video bersama <span class="photo-count" id="profile-video-count">0/1</span></h3></div>
+              <div class="private-video-list" id="profile-video-list"></div>
+              <p class="archive-photo-empty" id="profile-video-empty">Belum ada video bersama.</p>
+              <form class="video-upload" id="profile-video-form"><div class="photo-source-options"><label class="photo-picker video-picker-trigger" for="profile-video-file"><span class="photo-picker-icon" aria-hidden="true">▶</span><span class="photo-picker-copy"><strong>Pilih video</strong><small>MP4, WebM, MOV, atau 3GP · maksimal 20 MB</small></span><input id="profile-video-file" type="file" accept="video/*,.mp4,.webm,.mov,.3gp,.m4v" /></label></div><p class="video-selection" id="profile-video-selection" hidden></p><label class="photo-caption-field" for="profile-video-caption">Caption video <span>(opsional, maks. 200 karakter)</span></label><input class="photo-caption-input" id="profile-video-caption" name="caption" maxlength="200" placeholder="Ceritakan momen di video ini…" /><button class="button button-primary photo-submit" type="submit">Simpan video <span aria-hidden="true">↗</span></button></form>
+            </section>
+          </div>
+        </div>
       </section>
 
       <section class="section shell archive-section" id="arsip" hidden>

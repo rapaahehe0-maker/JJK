@@ -20,6 +20,12 @@ const allowedStoryThemes = new Set([
   "cerpen", "aurora", "sunset", "sakura", "ocean", "lavender",
   "emerald", "golden", "rose", "midnight", "celestial",
 ]);
+const allowedPortfolioVisitors = new Set(
+  (Deno.env.get("PORTFOLIO_ALLOWED_NAMES") ?? "")
+    .split(",")
+    .map((name) => name.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " "))
+    .filter(Boolean),
+);
 
 function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -109,6 +115,14 @@ function getRoomCredentials(roomNameValue: unknown, pinValue: unknown) {
   }
   if (!/^\d{6}$/.test(pin)) throw new Error("PIN ruang harus terdiri dari 6 digit.");
   return { roomName, normalizedName: roomName.toLowerCase().replace(/\s+/g, " "), pin };
+}
+
+function getPortfolioVisitorName(value: unknown) {
+  const name = typeof value === "string" ? value.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " ") : "";
+  if (!name || Array.from(name).length > 60 || /[\u0000-\u001f\u007f]/.test(name)) {
+    throw new Error("Masukkan nama lengkap yang valid.");
+  }
+  return name;
 }
 
 async function deriveRoomPinHash(pin: string, salt: Uint8Array) {
@@ -442,6 +456,9 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
     } catch (error) {
       return response({ error: error instanceof Error ? error.message : "Nama ruang atau PIN tidak valid." }, 400);
     }
+    if (credentials.normalizedName === "__portfolio__") {
+      return response({ error: "Nama ruang tersebut tidak tersedia." }, 400);
+    }
 
     const identity = JSON.stringify([credentials.normalizedName, credentials.pin]);
     const passwordKey = await hmac(`secret-room-identity:${identity}`);
@@ -518,6 +535,12 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const roomId = await getSecretRoomId(token);
   if (!roomId) return response({ error: "Sesi ruang rahasia berakhir. Masukkan sandi lagi." }, 401);
+  const roomMetadata = await rest(`secret_rooms?id=eq.${encodeURIComponent(roomId)}&select=is_portfolio`);
+  const isPortfolio = roomMetadata[0]?.is_portfolio === true;
+  const action = typeof body.action === "string" ? body.action : "";
+  if (isPortfolio && action.startsWith("secret_room_photo_")) {
+    return response({ error: "Unggah foto tidak tersedia di portofolio ini." }, 403);
+  }
 
   switch (body.action) {
     case "secret_room_video_compress_token":
@@ -555,11 +578,24 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
         return response({ error: "Judul wajib diisi (maks. 100 karakter) dan cerita maksimal 5.000 karakter." }, 400);
       }
       if (!allowedStoryThemes.has(theme)) return response({ error: "Tema cerita tidak valid." }, 400);
-      const rows = await rest("secret_room_stories?select=id,title,body,theme,created_at", {
-        method: "POST",
-        headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ room_id: roomId, title, body: story, theme }),
-      });
+      let rows: { id: string; title: string; body: string; theme: string; created_at: string }[];
+      try {
+        rows = isPortfolio
+          ? await rest("rpc/archive_reserve_portfolio_story", {
+            method: "POST",
+            body: JSON.stringify({ p_room_id: roomId, p_title: title, p_body: story, p_theme: theme }),
+          })
+          : await rest("secret_room_stories?select=id,title,body,theme,created_at", {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({ room_id: roomId, title, body: story, theme }),
+          });
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("maksimal 2 cerita")) {
+          return response({ error: error.message }, 409);
+        }
+        throw error;
+      }
       return response({ story: rows[0] }, 201);
     }
     case "secret_room_story_delete": {
@@ -665,6 +701,43 @@ async function handleSecretRoom(request: Request, body: Record<string, unknown>)
     default:
       return response({ error: "Permintaan ruang rahasia tidak dikenal." }, 400);
   }
+}
+
+async function handlePortfolioUnlock(request: Request, body: Record<string, unknown>) {
+  if (!allowedPortfolioVisitors.size) {
+    return response({ error: "Verifikasi portofolio belum dikonfigurasi di Supabase." }, 503);
+  }
+  let visitorName: string;
+  try {
+    visitorName = getPortfolioVisitorName(body.name);
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : "Nama tidak valid." }, 400);
+  }
+
+  const ipHash = await getIpHash(request);
+  const blocked = await rest("rpc/archive_ip_is_blocked", {
+    method: "POST",
+    body: JSON.stringify({ p_ip_hash: ipHash }),
+  });
+  if (blocked === true) return response({ error: "Terlalu banyak percobaan. Coba lagi setelah 15 menit." }, 429);
+
+  if (!allowedPortfolioVisitors.has(visitorName)) {
+    await rest("rpc/archive_record_pin_failure", {
+      method: "POST",
+      body: JSON.stringify({ p_ip_hash: ipHash }),
+    });
+    return response({ error: "Nama tidak terdaftar untuk membuka portofolio ini." }, 401);
+  }
+
+  const rooms = await rest("secret_rooms?is_portfolio=eq.true&select=id&limit=1");
+  const room = rooms[0] as { id: string } | undefined;
+  if (!room) throw new Error("Ruang portofolio belum disiapkan. Jalankan pembaruan schema Supabase.");
+
+  await rest("rpc/archive_clear_pin_failures", {
+    method: "POST",
+    body: JSON.stringify({ p_ip_hash: ipHash }),
+  });
+  return response({ session: await makeSecretRoomSession(room.id) });
 }
 
 async function handleAuthorized(request: Request, body: Record<string, unknown>) {
@@ -862,6 +935,7 @@ Deno.serve(async (request: Request) => {
 
   try {
     if (body.action === "unlock") return await unlock(request, body);
+    if (body.action === "portfolio_unlock") return await handlePortfolioUnlock(request, body);
     if (typeof body.action === "string" && body.action.startsWith("secret_room_")) {
       return await handleSecretRoom(request, body);
     }
