@@ -32,6 +32,11 @@ document.querySelector('.brand[href="#beranda"]')?.addEventListener('click', () 
   privateSections.forEach((section) => { section.hidden = true; });
 });
 
+function returnToHome() {
+  privateSections.forEach((section) => { section.hidden = true; });
+  window.location.hash = '#beranda';
+}
+
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMenu();
 });
@@ -60,6 +65,7 @@ const archivePin = document.querySelector('#archive-pin');
 const archiveStatus = document.querySelector('#archive-status');
 const archiveContent = document.querySelector('#archive-content');
 const archiveLock = document.querySelector('#archive-lock');
+const archiveLoginLock = document.querySelector('#archive-login-lock');
 const storyForm = document.querySelector('#story-form');
 const storyTitle = document.querySelector('#story-title');
 const storyBody = document.querySelector('#story-body');
@@ -86,6 +92,7 @@ const archiveVideoSelection = document.querySelector('#archive-video-selection')
 const secretRoomAccessForm = document.querySelector('#secret-room-access-form');
 const secretRoomName = document.querySelector('#secret-room-name');
 const secretRoomPin = document.querySelector('#secret-room-pin');
+const secretRoomLoginLock = document.querySelector('#secret-room-login-lock');
 const secretRoomStatus = document.querySelector('#secret-room-status');
 const secretRoomActiveStatus = document.querySelector('#secret-room-active-status');
 const secretRoomContent = document.querySelector('#secret-room-content');
@@ -745,7 +752,7 @@ setupVideoUpload({
   action: 'video_upload',
 });
 
-if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && storyForm && storyTitle && storyBody && storyTheme && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
+if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock && archiveLoginLock && storyForm && storyTitle && storyBody && storyTheme && storyList && photoUploadForm && photoInput && photoFileInput && photoList && photoCount && photoEmpty && photoCaptionInput && photoPreview && photoPreviewImage && photoPreviewCaption) {
   archiveForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     setArchiveStatus('Memeriksa PIN…');
@@ -769,7 +776,15 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
     }
   });
 
-  archiveLock.addEventListener('click', () => lockArchive());
+  archiveLock.addEventListener('click', () => {
+    lockArchive();
+    archiveLoginLock.hidden = false;
+    returnToHome();
+  });
+  archiveLoginLock.addEventListener('click', () => {
+    archivePin.value = '';
+    returnToHome();
+  });
 
   storyForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -854,7 +869,7 @@ if (archiveForm && archivePin && archiveStatus && archiveContent && archiveLock 
   });
 }
 
-if (secretRoomAccessForm && secretRoomName && secretRoomPin && secretRoomStatus && secretRoomContent && secretRoomLock
+if (secretRoomAccessForm && secretRoomName && secretRoomPin && secretRoomLoginLock && secretRoomStatus && secretRoomContent && secretRoomLock
   && secretRoomStoryForm && secretRoomStoryTitle && secretRoomStoryBody && secretRoomStoryTheme && secretRoomStoryList
   && secretRoomPhotoList && secretRoomPhotoCount && secretRoomPhotoEmpty && secretRoomPhotoForm
   && secretRoomPhotoInput && secretRoomPhotoFileInput && secretRoomPhotoCaption
@@ -908,7 +923,14 @@ if (secretRoomAccessForm && secretRoomName && secretRoomPin && secretRoomStatus 
     secretRoomAccessForm.hidden = false;
     secretRoomName.value = '';
     secretRoomPin.value = '';
+    secretRoomLoginLock.hidden = false;
     setSecretRoomStatus('Ruang terkunci. Masukkan sandi untuk membukanya.');
+    returnToHome();
+  });
+  secretRoomLoginLock.addEventListener('click', () => {
+    secretRoomName.value = '';
+    secretRoomPin.value = '';
+    returnToHome();
   });
 
   secretRoomStoryForm.addEventListener('submit', async (event) => {
